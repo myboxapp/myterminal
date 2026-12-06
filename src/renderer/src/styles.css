@@ -1,0 +1,39 @@
+:root {
+  color-scheme: dark;
+  --bg: #1b1d23;
+  --bg-sidebar: #16181d;
+  --border: #2c2f38;
+  --text: #e4e6eb;
+  --text-muted: #8b909c;
+  --accent: #5b9dff;
+  --accent-soft: rgb(91 157 255 / 14%);
+  --ok: #4cc38a;
+  --warn: #f2b84b;
+  --danger: #f2555a;
+  --sidebar-width: 240px;
+  --statusbar-height: 28px;
+  --font-ui: 'Segoe UI', system-ui, -apple-system, 'Ubuntu', sans-serif;
+  --font-mono: 'Cascadia Mono', 'Consolas', 'DejaVu Sans Mono', ui-monospace, monospace;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+  margin: 0;
+  height: 100%;
+}
+
+body {
+  font-family: var(--font-ui);
+  font-size: 13px;
+  color: var(--text);
+  background: var(--bg);
+  user-select: none;
+  overflow: hidden;
+}
