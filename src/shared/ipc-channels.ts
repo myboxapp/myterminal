@@ -28,7 +28,12 @@ export const IPC_CHANNELS = [
   'library:saveLabel',
   'library:deleteLabel',
   'library:saveTag',
-  'library:deleteTag'
+  'library:deleteTag',
+  'library:export',
+  'library:importOpen',
+  'library:importApply',
+  'library:readHistory',
+  'library:importCommands'
 ] as const
 
 /** Fire-and-forget channels (renderer sends, main validates, no reply). */

@@ -14,6 +14,7 @@ import {
   tagInputSchema,
   tagSchema
 } from './library'
+import { EXPORT_FORMATS, IMPORT_MODES, importSummarySchema } from './exchange'
 
 /**
  * Single source of truth for everything that crosses the process boundary.
@@ -131,6 +132,59 @@ export const ipcContract = {
   'library:deleteTag': {
     request: z.object({ id: idSchema }),
     response: z.object({ deleted: z.boolean() })
+  },
+  /** Shows a save dialog and writes the export. `saved: false` when cancelled. */
+  'library:export': {
+    request: z.object({ folderId: idSchema.nullable(), format: z.enum(EXPORT_FORMATS) }),
+    response: z.object({
+      saved: z.boolean(),
+      fileName: z.string().optional(),
+      items: z.number().int()
+    })
+  },
+  /** Shows an open dialog, reads and checks the file, and previews both import modes. */
+  'library:importOpen': {
+    request: z.undefined(),
+    response: z
+      .object({
+        token: z.string(),
+        fileName: z.string(),
+        exportedAt: z.string(),
+        folders: z.number().int(),
+        items: z.number().int(),
+        merge: importSummarySchema,
+        folder: importSummarySchema
+      })
+      .nullable()
+  },
+  'library:importApply': {
+    request: z.object({
+      token: z.string().max(64),
+      mode: z.enum(IMPORT_MODES),
+      folderName: z.string().trim().max(64).optional()
+    }),
+    response: importSummarySchema
+  },
+  'library:readHistory': {
+    request: z.undefined(),
+    response: z.object({
+      sources: z.array(z.object({ shell: z.string(), count: z.number().int() })),
+      entries: z.array(
+        z.object({ command: z.string(), shell: z.string(), count: z.number().int() })
+      )
+    })
+  },
+  'library:importCommands': {
+    request: z.object({
+      commands: z.array(z.string().max(4_000)).min(1).max(5_000),
+      folderId: idSchema.nullable().optional(),
+      newFolderName: z.string().trim().min(1).max(64).optional()
+    }),
+    response: z.object({
+      added: z.number().int(),
+      skipped: z.number().int(),
+      folderId: idSchema.nullable()
+    })
   }
 } as const satisfies Record<IpcChannelName, { request: z.ZodType; response: z.ZodType }>
 

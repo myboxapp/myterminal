@@ -21,6 +21,7 @@ import {
   type Tag
 } from '@shared/library'
 import type { z } from 'zod'
+import type { ImportMode, ImportSummary, LibraryFile } from '@shared/exchange'
 
 export function newId(prefix: string): string {
   return `${prefix}_${randomBytes(9).toString('base64url')}`
@@ -64,6 +65,20 @@ export function toFtsQuery(text: string): string | null {
 }
 
 export class LibraryError extends UserFacingError {}
+
+/** Thrown inside a transaction to roll back a dry-run import after counting. */
+class DryRun extends Error {
+  constructor(readonly summary: ImportSummary) {
+    super('dry run')
+  }
+}
+
+export interface ImportOptions {
+  /** Count what would change, then roll back. */
+  dryRun?: boolean
+  /** Name of the new top-level folder in `folder` mode. */
+  folderName?: string
+}
 
 /** All library reads and writes. Synchronous: better-sqlite3 is fast and single-threaded. */
 export class LibraryRepository {
@@ -262,24 +277,33 @@ export class LibraryRepository {
           )
       }
 
-      this.db.prepare('DELETE FROM item_labels WHERE item_id = ?').run(id)
-      const addLabel = this.db.prepare(
-        'INSERT OR IGNORE INTO item_labels (item_id, label_id) SELECT ?, id FROM labels WHERE id = ?'
-      )
-      for (const labelId of data.labelIds) addLabel.run(id, labelId)
-
-      this.db.prepare('DELETE FROM item_tags WHERE item_id = ?').run(id)
-      for (const tagName of data.tagNames) {
-        const tagId = this.ensureTag(tagName)
-        this.db
-          .prepare('INSERT OR IGNORE INTO item_tags (item_id, tag_id) VALUES (?, ?)')
-          .run(id, tagId)
-      }
+      this.setLabelsAndTags(id, data.labelIds, data.tagNames)
       this.pruneUnusedTags()
       this.reindex(id)
     })()
 
     return this.getItem(id) as Item
+  }
+
+  private setLabelsAndTags(
+    id: string,
+    labelIds: string[],
+    tagNames: string[],
+    tagColors?: Map<string, BadgeColor>
+  ): void {
+    this.db.prepare('DELETE FROM item_labels WHERE item_id = ?').run(id)
+    const addLabel = this.db.prepare(
+      'INSERT OR IGNORE INTO item_labels (item_id, label_id) SELECT ?, id FROM labels WHERE id = ?'
+    )
+    for (const labelId of labelIds) addLabel.run(id, labelId)
+
+    this.db.prepare('DELETE FROM item_tags WHERE item_id = ?').run(id)
+    const addTag = this.db.prepare(
+      'INSERT OR IGNORE INTO item_tags (item_id, tag_id) VALUES (?, ?)'
+    )
+    for (const tagName of tagNames) {
+      addTag.run(id, this.ensureTag(tagName, tagColors?.get(tagName.toLowerCase())))
+    }
   }
 
   deleteItem(id: string): boolean {
@@ -449,7 +473,7 @@ export class LibraryRepository {
     })()
   }
 
-  private ensureTag(name: string): string {
+  private ensureTag(name: string, color?: BadgeColor): string {
     const existing = this.db
       .prepare('SELECT id FROM tags WHERE name = ? COLLATE NOCASE')
       .get(name) as { id: string } | undefined
@@ -457,7 +481,7 @@ export class LibraryRepository {
     const id = newId('tag')
     this.db
       .prepare('INSERT INTO tags (id, name, color) VALUES (?, ?, ?)')
-      .run(id, name, defaultTagColor(name))
+      .run(id, name, color ?? defaultTagColor(name))
     return id
   }
 
@@ -466,6 +490,331 @@ export class LibraryRepository {
     this.db
       .prepare('DELETE FROM tags WHERE id NOT IN (SELECT DISTINCT tag_id FROM item_tags)')
       .run()
+  }
+
+  // ---- export and import -------------------------------------------------------
+
+  /** The whole library, or one folder and everything beneath it, as a `.mytermlib` file. */
+  exportLibrary(folderId: string | null = null): LibraryFile {
+    let folderRows = this.db
+      .prepare('SELECT id, parent_id, name FROM folders ORDER BY sort_order, name COLLATE NOCASE')
+      .all() as { id: string; parent_id: string | null; name: string }[]
+    let itemRows = this.db
+      .prepare('SELECT * FROM items ORDER BY sort_order, title COLLATE NOCASE')
+      .all() as ItemRow[]
+
+    if (folderId) {
+      this.requireFolder(folderId)
+      const inside = new Set(
+        (
+          this.db
+            .prepare(
+              `WITH RECURSIVE sub(id) AS (SELECT ? UNION ALL SELECT f.id FROM folders f JOIN sub ON f.parent_id = sub.id)
+               SELECT id FROM sub`
+            )
+            .all(folderId) as { id: string }[]
+        ).map((r) => r.id)
+      )
+      folderRows = folderRows
+        .filter((f) => inside.has(f.id))
+        .map((f) => (f.id === folderId ? { ...f, parent_id: null } : f))
+      itemRows = itemRows.filter((i) => i.folder_id !== null && inside.has(i.folder_id))
+    }
+
+    const labelNames = new Map(this.labels().map((l) => [l.id, l]))
+    const tagNames = new Map(this.tags().map((t) => [t.id, t]))
+    const summaries = new Map(this.summaries(itemRows).map((s) => [s.id, s]))
+    const usedLabels = new Set<string>()
+    const usedTags = new Set<string>()
+
+    const items = itemRows.map((row) => {
+      const summary = summaries.get(row.id) as ItemSummary
+      summary.labelIds.forEach((id) => usedLabels.add(id))
+      summary.tagIds.forEach((id) => usedTags.add(id))
+      return {
+        id: row.id,
+        kind: row.kind,
+        folderId: row.folder_id,
+        title: row.title,
+        body: row.body,
+        description: row.description,
+        language: row.language,
+        isFavorite: row.is_favorite === 1,
+        labels: summary.labelIds.map((id) => labelNames.get(id)?.name).filter((n) => !!n),
+        tags: summary.tagIds.map((id) => tagNames.get(id)?.name).filter((n) => !!n),
+        createdAt: row.created_at,
+        updatedAt: row.updated_at
+      }
+    }) as LibraryFile['items']
+
+    return {
+      format: 'mytermlib',
+      version: 1,
+      exportedAt: new Date(this.now()).toISOString(),
+      app: 'MyTerminal',
+      folders: folderRows.map((f) => ({ id: f.id, parentId: f.parent_id, name: f.name })),
+      // Every label travels with a full export; a folder export only takes what it uses.
+      labels: [...labelNames.values()]
+        .filter((l) => !folderId || usedLabels.has(l.id))
+        .map((l) => ({ name: l.name, color: l.color })),
+      tags: [...tagNames.values()]
+        .filter((t) => usedTags.has(t.id))
+        .map((t) => ({ name: t.name, color: t.color })),
+      items
+    }
+  }
+
+  /**
+   * Imports a parsed `.mytermlib` file.
+   *
+   * - merge: folders match by ID, then by name under the same parent. Items match
+   *   by ID, then by kind + title in the same folder. A matched item is updated
+   *   only when the file's copy is newer and different; otherwise it is skipped.
+   * - folder: everything goes, as new copies, into a new top-level folder.
+   */
+  importLibrary(file: LibraryFile, mode: ImportMode, options: ImportOptions = {}): ImportSummary {
+    const summary: ImportSummary = {
+      foldersAdded: 0,
+      itemsAdded: 0,
+      itemsUpdated: 0,
+      itemsSkipped: 0,
+      labelsAdded: 0
+    }
+    const now = this.now()
+
+    const run = this.db.transaction(() => {
+      // Labels, by name.
+      const labelIds = new Map(this.labels().map((l) => [l.name.toLowerCase(), l.id]))
+      const fileLabelColors = new Map(file.labels.map((l) => [l.name.toLowerCase(), l.color]))
+      const wanted = new Set([
+        ...file.labels.map((l) => l.name),
+        ...file.items.flatMap((i) => i.labels)
+      ])
+      for (const labelName of wanted) {
+        if (labelIds.has(labelName.toLowerCase())) continue
+        const id = newId('lbl')
+        this.db
+          .prepare(
+            `INSERT INTO labels (id, name, color, sort_order)
+             VALUES (?, ?, ?, (SELECT COALESCE(MAX(sort_order), -1) + 1 FROM labels))`
+          )
+          .run(id, labelName, fileLabelColors.get(labelName.toLowerCase()) ?? 'gray')
+        labelIds.set(labelName.toLowerCase(), id)
+        summary.labelsAdded++
+      }
+      const tagColors = new Map(file.tags.map((t) => [t.name.toLowerCase(), t.color]))
+
+      const insertFolder = (id: string, parentId: string | null, folderName: string) => {
+        this.db
+          .prepare(
+            `INSERT INTO folders (id, parent_id, name, sort_order, created_at, updated_at)
+             VALUES (?, ?, ?, (SELECT COALESCE(MAX(sort_order), -1) + 1 FROM folders), ?, ?)`
+          )
+          .run(id, parentId, folderName, now, now)
+        summary.foldersAdded++
+      }
+      const folderIdFree = (id: string) =>
+        !this.db.prepare('SELECT 1 FROM folders WHERE id = ?').get(id)
+      const itemIdFree = (id: string) =>
+        !this.db.prepare('SELECT 1 FROM items WHERE id = ?').get(id)
+
+      let root: string | null = null
+      if (mode === 'folder') {
+        root = newId('fld')
+        insertFolder(root, null, (options.folderName ?? '').trim().slice(0, 64) || 'Imported')
+      }
+
+      // Folders, parents first.
+      const folderMap = new Map<string, string>()
+      const pending = [...file.folders]
+      while (pending.length) {
+        const index = pending.findIndex((f) => !f.parentId || folderMap.has(f.parentId))
+        if (index < 0) break // unreachable after parseLibraryFile's repair
+        const folder = pending.splice(index, 1)[0] as LibraryFile['folders'][number]
+        const parentId = folder.parentId ? (folderMap.get(folder.parentId) as string) : root
+        if (mode === 'merge') {
+          const byId = !folderIdFree(folder.id)
+          const byName = byId
+            ? undefined
+            : (this.db
+                .prepare('SELECT id FROM folders WHERE parent_id IS ? AND name = ? COLLATE NOCASE')
+                .get(parentId, folder.name) as { id: string } | undefined)
+          if (byId) {
+            folderMap.set(folder.id, folder.id)
+            continue
+          }
+          if (byName) {
+            folderMap.set(folder.id, byName.id)
+            continue
+          }
+        }
+        const id = mode === 'merge' ? folder.id : newId('fld')
+        insertFolder(id, parentId, folder.name)
+        folderMap.set(folder.id, id)
+      }
+
+      // Items.
+      for (const item of file.items) {
+        const folderId = item.folderId ? (folderMap.get(item.folderId) ?? root) : root
+        const itemLabelIds = item.labels
+          .map((n) => labelIds.get(n.toLowerCase()))
+          .filter((id): id is string => !!id)
+
+        if (mode === 'merge') {
+          const existing =
+            (this.db.prepare('SELECT * FROM items WHERE id = ?').get(item.id) as
+              ItemRow | undefined) ??
+            (this.db
+              .prepare(
+                'SELECT * FROM items WHERE kind = ? AND folder_id IS ? AND title = ? COLLATE NOCASE'
+              )
+              .get(item.kind, folderId, item.title) as ItemRow | undefined)
+          if (existing) {
+            if (item.updatedAt > existing.updated_at && this.differs(existing, item, folderId)) {
+              this.db
+                .prepare(
+                  `UPDATE items SET kind = ?, folder_id = ?, title = ?, body = ?, description = ?,
+                   language = ?, is_favorite = ?, updated_at = ? WHERE id = ?`
+                )
+                .run(
+                  item.kind,
+                  folderId,
+                  item.title,
+                  item.body,
+                  item.description,
+                  item.language,
+                  item.isFavorite ? 1 : 0,
+                  item.updatedAt,
+                  existing.id
+                )
+              this.setLabelsAndTags(existing.id, itemLabelIds, item.tags, tagColors)
+              this.reindex(existing.id)
+              summary.itemsUpdated++
+            } else {
+              summary.itemsSkipped++
+            }
+            continue
+          }
+        }
+
+        const id = mode === 'merge' && itemIdFree(item.id) ? item.id : newId('itm')
+        this.db
+          .prepare(
+            `INSERT INTO items (id, kind, folder_id, title, body, description, language, is_favorite,
+             sort_order, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, (SELECT COALESCE(MAX(sort_order), -1) + 1 FROM items), ?, ?)`
+          )
+          .run(
+            id,
+            item.kind,
+            folderId,
+            item.title,
+            item.body,
+            item.description,
+            item.language,
+            item.isFavorite ? 1 : 0,
+            item.createdAt,
+            item.updatedAt
+          )
+        this.setLabelsAndTags(id, itemLabelIds, item.tags, tagColors)
+        this.reindex(id)
+        summary.itemsAdded++
+      }
+
+      this.pruneUnusedTags()
+      if (options.dryRun) throw new DryRun({ ...summary })
+    })
+
+    try {
+      run()
+    } catch (error) {
+      if (error instanceof DryRun) return error.summary
+      throw error
+    }
+    return summary
+  }
+
+  private differs(row: ItemRow, item: LibraryFile['items'][number], folderId: string | null) {
+    if (
+      row.kind !== item.kind ||
+      row.folder_id !== folderId ||
+      row.title !== item.title ||
+      row.body !== item.body ||
+      row.description !== item.description ||
+      row.language !== item.language ||
+      (row.is_favorite === 1) !== item.isFavorite
+    ) {
+      return true
+    }
+    const names = (sql: string) =>
+      (this.db.prepare(sql).all(row.id) as { name: string }[])
+        .map((r) => r.name.toLowerCase())
+        .sort()
+        .join('\n')
+    const sorted = (list: string[]) =>
+      list
+        .map((n) => n.toLowerCase())
+        .sort()
+        .join('\n')
+    return (
+      names(
+        'SELECT l.name FROM item_labels il JOIN labels l ON l.id = il.label_id WHERE il.item_id = ?'
+      ) !== sorted(item.labels) ||
+      names(
+        'SELECT t.name FROM item_tags it JOIN tags t ON t.id = it.tag_id WHERE it.item_id = ?'
+      ) !== sorted(item.tags)
+    )
+  }
+
+  /**
+   * Saves plain command lines (from shell history) as commands in one folder.
+   * Lines already saved with the same text are skipped.
+   */
+  importCommands(
+    commands: string[],
+    target: { folderId: string | null } | { newFolderName: string }
+  ): { added: number; skipped: number; folderId: string | null } {
+    const now = this.now()
+    let added = 0
+    let skipped = 0
+    let folderId: string | null = null
+    this.db.transaction(() => {
+      if ('newFolderName' in target) {
+        folderId = newId('fld')
+        this.db
+          .prepare(
+            `INSERT INTO folders (id, parent_id, name, sort_order, created_at, updated_at)
+             VALUES (?, NULL, ?, (SELECT COALESCE(MAX(sort_order), -1) + 1 FROM folders), ?, ?)`
+          )
+          .run(folderId, target.newFolderName.trim().slice(0, 64) || 'Shell history', now, now)
+      } else {
+        folderId = target.folderId
+        if (folderId) this.requireFolder(folderId)
+      }
+      const exists = this.db.prepare("SELECT 1 FROM items WHERE body = ? AND kind = 'command'")
+      const seen = new Set<string>()
+      for (const raw of commands) {
+        const body = raw.trim()
+        if (!body || seen.has(body) || exists.get(body)) {
+          skipped++
+          continue
+        }
+        seen.add(body)
+        const id = newId('itm')
+        const flat = body.replace(/\s+/g, ' ')
+        const title = flat.length > 80 ? `${flat.slice(0, 79)}…` : flat
+        this.db
+          .prepare(
+            `INSERT INTO items (id, kind, folder_id, title, body, description, language, is_favorite,
+             sort_order, created_at, updated_at)
+             VALUES (?, 'command', ?, ?, ?, '', NULL, 0, (SELECT COALESCE(MAX(sort_order), -1) + 1 FROM items), ?, ?)`
+          )
+          .run(id, folderId, title, body, now, now)
+        this.reindex(id)
+        added++
+      }
+    })()
+    return { added, skipped, folderId }
   }
 
   // ---- search index ----------------------------------------------------------

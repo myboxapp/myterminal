@@ -4,7 +4,7 @@ A desktop terminal for Windows and Linux with workspaces, split panes, SSH, SFTP
 
 ![MyTerminal with split panes and workspaces](docs/screenshot.png)
 
-> **Status:** Phase 2 (library). Workspaces, split panes, per-pane tabs, local shells and the saved-command library work. SSH arrives in Phase 4.
+> **Status:** Phase 3 (import and export). Workspaces, split panes, per-pane tabs, local shells, the saved-command library and import/export work. SSH arrives in Phase 4.
 
 ## Library
 
@@ -17,6 +17,17 @@ Save commands, snippets and scripts in folders and find them again fast.
 - **Search** the sidebar (Ctrl+Shift+L) or the command palette (Ctrl+Shift+P). Filters: `label:prod`, `tag:docker`, `type:script`, `is:fav`. Results rank by match, favourites and how often you use an item.
 - **Placeholders:** `ssh {{user:root}}@{{host}}` asks for `user` and `host` when you run it, and remembers the last values.
 - Select text in a terminal and press **Ctrl+Shift+S** to save it. Right-click an item for run, paste, new tab, copy, edit, duplicate, favourite and delete. Drag items and folders to move them.
+
+### Import and export
+
+Use the **⋯** menu at the top of the library, or right-click a folder.
+
+- **Export** the whole library, or one folder, to a `.mytermlib` file (versioned JSON). Labels and tags travel by name, so the file merges into any library.
+- **Import** a `.mytermlib` file in one of two ways. Before anything changes, you see how many items each option adds, updates and skips.
+  - **Merge into my library**: matches folders by name and items by ID, or by title in the same folder. A newer copy in the file replaces an older one.
+  - **Import as a new folder**: adds everything as copies.
+- **Markdown cheat sheet**: exports the library or a folder as a readable `.md` file grouped by folder.
+- **Shell history**: pick commands from your bash, zsh, PowerShell or Git Bash history and save them as library commands. Lines already in the library are skipped.
 
 The library is stored in `myterminal.db` (SQLite with full-text search) in the app's data folder. Encryption with a master password arrives in Phase 6.
 

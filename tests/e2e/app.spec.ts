@@ -6,7 +6,7 @@ import {
   type ElectronApplication,
   type Page
 } from '@playwright/test'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { MyTerminalApi } from '../../src/preload/index'
@@ -25,7 +25,13 @@ test.beforeEach(async () => {
   userData = mkdtempSync(join(tmpdir(), 'myterminal-e2e-'))
   app = await electron.launch({
     args: ['.', ...(process.platform === 'linux' && process.env.CI ? ['--no-sandbox'] : [])],
-    env: { ...process.env, MYTERMINAL_TEST: '1', MYTERMINAL_USER_DATA: userData }
+    env: {
+      ...process.env,
+      MYTERMINAL_TEST: '1',
+      MYTERMINAL_USER_DATA: userData,
+      // Shell history is read from here (see the history import test).
+      ...(process.platform === 'win32' ? { APPDATA: userData } : { HOME: userData })
+    }
   })
   page = await app.firstWindow()
   await expect(page).toHaveTitle('MyTerminal')
@@ -168,4 +174,83 @@ test('asks before running an item labelled dangerous', async () => {
   await page.locator('[data-item-title="Risky"]').dblclick()
   await page.getByTestId('confirm-ok').click()
   await expect.poll(buffer, { timeout: 20_000 }).toMatch(/^risky-ran$/m)
+})
+
+/** Makes the next native save/open dialog return `path` without showing anything. */
+async function stubDialogs(path: string): Promise<void> {
+  await app.evaluate(({ dialog }, filePath) => {
+    dialog.showSaveDialog = (async () => ({ canceled: false, filePath })) as never
+    dialog.showOpenDialog = (async () => ({ canceled: false, filePaths: [filePath] })) as never
+  }, path)
+}
+
+test('exports the library to a file and merges it back in', async () => {
+  await page.evaluate(async () => {
+    const lib = (window as unknown as AppWindow).api.library
+    const folder = await lib.saveFolder({ name: 'Deploy', parentId: null })
+    if (!folder.ok) throw new Error('folder')
+    await lib.saveItem({
+      kind: 'command',
+      folderId: folder.data.id,
+      title: 'Ship it',
+      body: 'echo shipped',
+      labelIds: ['lbl_prod'],
+      tagNames: ['release']
+    })
+  })
+  await expect(page.locator('[data-folder-name="Deploy"]')).toBeVisible()
+
+  const file = join(userData, 'backup.mytermlib')
+  await stubDialogs(file)
+  await page.getByTestId('library-menu').click()
+  await page.getByRole('menuitem', { name: 'Export library...' }).click()
+  await expect(page.getByTestId('library-notice')).toContainText('Exported 1 item')
+  const exported = JSON.parse(readFileSync(file, 'utf8')) as { format: string; items: unknown[] }
+  expect(exported.format).toBe('mytermlib')
+  expect(exported.items).toHaveLength(1)
+
+  // Delete the folder, then bring it back from the file.
+  await page.locator('[data-folder-name="Deploy"] .folder__row').click({ button: 'right' })
+  await page.getByRole('menuitem', { name: 'Delete folder' }).click()
+  await page.getByTestId('confirm-ok').click()
+  await expect(page.getByTestId('library-folder')).toHaveCount(0)
+
+  await page.getByTestId('library-menu').click()
+  await page.getByRole('menuitem', { name: 'Import from file...' }).click()
+  await expect(page.getByTestId('import-merge-summary')).toContainText('1 new')
+  await page.getByTestId('import-apply').click()
+  await expect(page.getByTestId('library-notice')).toContainText('1 item added')
+  const item = page.locator('[data-item-title="Ship it"]')
+  await page.locator('[data-folder-name="Deploy"] .folder__row').click()
+  await expect(item.locator('[data-badge="prod"]')).toBeVisible()
+  await expect(item.locator('[data-badge="release"]')).toBeVisible()
+
+  // Exporting a folder as Markdown.
+  const markdown = join(userData, 'deploy.md')
+  await stubDialogs(markdown)
+  await page.locator('[data-folder-name="Deploy"] .folder__row').click({ button: 'right' })
+  await page.getByRole('menuitem', { name: 'Export folder as Markdown...' }).click()
+  await expect.poll(() => existsSync(markdown)).toBe(true)
+  expect(readFileSync(markdown, 'utf8')).toContain('## Ship it')
+})
+
+test('saves commands picked from shell history', async () => {
+  const command = 'echo from-history-42'
+  if (process.platform === 'win32') {
+    const dir = join(userData, 'Microsoft', 'Windows', 'PowerShell', 'PSReadLine')
+    mkdirSync(dir, { recursive: true })
+    writeFileSync(join(dir, 'ConsoleHost_history.txt'), `Get-Date\n${command}\ncls\n`)
+  } else {
+    writeFileSync(join(userData, '.bash_history'), `uptime\n${command}\nclear\n`)
+  }
+
+  await page.getByTestId('library-menu').click()
+  await page.getByRole('menuitem', { name: 'Import from shell history...' }).click()
+  const dialog = page.getByTestId('history-dialog')
+  await expect(dialog).toBeVisible()
+  await page.getByTestId('history-filter').fill('from-history')
+  await dialog.locator(`[data-command="${command}"]`).check()
+  await page.getByTestId('history-save').click()
+  await expect(page.getByTestId('library-notice')).toContainText('Saved 1 command')
+  await expect(page.locator(`[data-item-title="${command}"]`)).toBeVisible()
 })

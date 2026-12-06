@@ -1,0 +1,208 @@
+import { z } from 'zod'
+import {
+  badgeColorSchema,
+  idSchema,
+  itemKindSchema,
+  scriptLanguageSchema,
+  type ItemKind,
+  type ScriptLanguage
+} from './library'
+
+/**
+ * The `.mytermlib` file: a bookmark-style export of the library (or one folder).
+ *
+ * Labels and tags are referenced by name so a file can be merged into any
+ * library. IDs are kept so that re-importing an export updates the same items
+ * instead of duplicating them.
+ */
+export const LIBRARY_FILE_FORMAT = 'mytermlib'
+export const LIBRARY_FILE_VERSION = 1
+export const LIBRARY_FILE_EXTENSION = 'mytermlib'
+/** Large enough for any real library, small enough to parse safely in one go. */
+export const MAX_IMPORT_BYTES = 50 * 1024 * 1024
+
+const name = z.string().trim().min(1).max(64)
+
+export const exportFolderSchema = z.object({
+  id: idSchema,
+  parentId: idSchema.nullable(),
+  name
+})
+
+export const exportItemSchema = z.object({
+  id: idSchema,
+  kind: itemKindSchema,
+  folderId: idSchema.nullable(),
+  title: z.string().trim().min(1).max(200),
+  body: z.string().max(1_000_000),
+  description: z.string().max(20_000).default(''),
+  language: scriptLanguageSchema.nullable().default(null),
+  isFavorite: z.boolean().default(false),
+  labels: z.array(name).max(50).default([]),
+  tags: z.array(name).max(50).default([]),
+  createdAt: z.number().int().nonnegative(),
+  updatedAt: z.number().int().nonnegative()
+})
+export type ExportItem = z.infer<typeof exportItemSchema>
+
+export const libraryFileSchema = z.object({
+  format: z.literal(LIBRARY_FILE_FORMAT),
+  version: z.literal(LIBRARY_FILE_VERSION),
+  exportedAt: z.string().max(64),
+  app: z.string().max(64).optional(),
+  folders: z.array(exportFolderSchema).max(50_000),
+  labels: z.array(z.object({ name, color: badgeColorSchema })).max(1_000),
+  tags: z.array(z.object({ name, color: badgeColorSchema })).max(10_000),
+  items: z.array(exportItemSchema).max(100_000)
+})
+export type LibraryFile = z.infer<typeof libraryFileSchema>
+
+export const IMPORT_MODES = ['merge', 'folder'] as const
+export type ImportMode = (typeof IMPORT_MODES)[number]
+
+export const importSummarySchema = z.object({
+  foldersAdded: z.number().int(),
+  itemsAdded: z.number().int(),
+  itemsUpdated: z.number().int(),
+  itemsSkipped: z.number().int(),
+  labelsAdded: z.number().int()
+})
+export type ImportSummary = z.infer<typeof importSummarySchema>
+
+export const EXPORT_FORMATS = ['mytermlib', 'markdown'] as const
+export type ExportFormat = (typeof EXPORT_FORMATS)[number]
+
+/**
+ * Parses and validates a `.mytermlib` file. Throws a readable message for
+ * anything that isn't one. Folder references that point nowhere, and folder
+ * cycles, are repaired by moving the folder or item to the top level.
+ */
+export function parseLibraryFile(text: string): LibraryFile {
+  let raw: unknown
+  try {
+    raw = JSON.parse(text)
+  } catch {
+    throw new Error('This file is not a MyTerminal library export (not valid JSON).')
+  }
+  const header = z
+    .object({ format: z.string().optional(), version: z.number().optional() })
+    .safeParse(raw)
+  if (!header.success || header.data.format !== LIBRARY_FILE_FORMAT) {
+    throw new Error('This file is not a MyTerminal library export.')
+  }
+  if (header.data.version !== LIBRARY_FILE_VERSION) {
+    throw new Error(
+      `This export uses format version ${String(header.data.version)}, which this version of MyTerminal can't read. Update MyTerminal and try again.`
+    )
+  }
+  const parsed = libraryFileSchema.safeParse(raw)
+  if (!parsed.success) {
+    const issue = parsed.error.issues[0]
+    throw new Error(
+      `This export is damaged${issue ? ` (${issue.path.join('.')}: ${issue.message})` : ''}.`
+    )
+  }
+  return repairReferences(parsed.data)
+}
+
+function repairReferences(file: LibraryFile): LibraryFile {
+  const folders = new Map<string, z.infer<typeof exportFolderSchema>>()
+  for (const f of file.folders) if (!folders.has(f.id)) folders.set(f.id, { ...f })
+  for (const folder of folders.values()) {
+    if (folder.parentId && !folders.has(folder.parentId)) folder.parentId = null
+  }
+  // Break cycles: walk up from each folder; if we come back to it, detach it.
+  for (const folder of folders.values()) {
+    const seen = new Set<string>([folder.id])
+    let parentId = folder.parentId
+    while (parentId) {
+      if (seen.has(parentId)) {
+        folder.parentId = null
+        break
+      }
+      seen.add(parentId)
+      parentId = folders.get(parentId)?.parentId ?? null
+    }
+  }
+  const seenItems = new Set<string>()
+  const items: ExportItem[] = []
+  for (const item of file.items) {
+    if (seenItems.has(item.id)) continue
+    seenItems.add(item.id)
+    items.push({
+      ...item,
+      folderId: item.folderId && folders.has(item.folderId) ? item.folderId : null,
+      language: item.kind === 'script' ? item.language : null
+    })
+  }
+  return { ...file, folders: [...folders.values()], items }
+}
+
+// ---- Markdown cheat sheet ------------------------------------------------------
+
+const FENCE_LANGUAGE: Record<ScriptLanguage, string> = {
+  powershell: 'powershell',
+  cmd: 'bat',
+  bash: 'bash',
+  sh: 'sh',
+  zsh: 'zsh'
+}
+
+const KIND_LABEL: Record<ItemKind, string> = {
+  command: 'Command',
+  snippet: 'Snippet',
+  script: 'Script'
+}
+
+function fence(body: string, language: string): string {
+  const longest = Math.max(2, ...[...body.matchAll(/`+/g)].map((m) => m[0].length))
+  const ticks = '`'.repeat(longest + 1)
+  return `${ticks}${language}\n${body.replace(/\s+$/, '')}\n${ticks}`
+}
+
+function escapeInline(text: string): string {
+  return text.replace(/([\\`*_[\]#<>|])/g, '\\$1')
+}
+
+/** A readable, printable cheat sheet of the same content, grouped by folder. */
+export function libraryToMarkdown(file: LibraryFile, title = 'MyTerminal library'): string {
+  const childFolders = (parentId: string | null) =>
+    file.folders.filter((f) => f.parentId === parentId).sort((a, b) => a.name.localeCompare(b.name))
+  const folderItems = (folderId: string | null) =>
+    file.items
+      .filter((i) => i.folderId === folderId)
+      .sort((a, b) => Number(b.isFavorite) - Number(a.isFavorite) || a.title.localeCompare(b.title))
+
+  const out: string[] = [`# ${escapeInline(title)}`, '']
+  out.push(`Exported ${file.exportedAt.slice(0, 10)} · ${file.items.length} items`, '')
+
+  const writeItems = (folderId: string | null, level: number) => {
+    for (const item of folderItems(folderId)) {
+      const heading = '#'.repeat(Math.min(level, 6))
+      out.push(`${heading} ${item.isFavorite ? '★ ' : ''}${escapeInline(item.title)}`, '')
+      const meta = [
+        KIND_LABEL[item.kind] + (item.language ? ` (${item.language})` : ''),
+        ...item.labels.map((l) => `\`${l}\``),
+        ...item.tags.map((t) => `\`#${t}\``)
+      ]
+      out.push(meta.join(' · '), '')
+      if (item.description.trim()) out.push(item.description.trim(), '')
+      out.push(fence(item.body, item.language ? FENCE_LANGUAGE[item.language] : 'sh'), '')
+    }
+  }
+
+  const writeFolder = (parentId: string | null, level: number) => {
+    for (const folder of childFolders(parentId)) {
+      out.push(`${'#'.repeat(Math.min(level, 6))} ${escapeInline(folder.name)}`, '')
+      writeItems(folder.id, level + 1)
+      writeFolder(folder.id, level + 1)
+    }
+  }
+
+  writeItems(null, 2)
+  writeFolder(null, 2)
+  return `${out
+    .join('\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trimEnd()}\n`
+}

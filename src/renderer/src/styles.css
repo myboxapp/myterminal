@@ -207,3 +207,8 @@ button {
   color: var(--danger);
   font-size: 12px;
 }
+.mt-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+  filter: none;
+}

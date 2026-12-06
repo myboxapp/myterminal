@@ -21,7 +21,9 @@ const dialogOpen = computed(
     library.labelManagerOpen ||
     !!library.placeholderRequest ||
     !!library.promptRequest ||
-    !!library.confirmRequest
+    !!library.confirmRequest ||
+    !!library.importPreview ||
+    !!library.history
 )
 // Give the keyboard back to the terminal when the last dialog closes.
 watch(dialogOpen, (open) => {

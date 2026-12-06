@@ -13,7 +13,8 @@ import {
   type Tag
 } from '@shared/library'
 import { fillPlaceholders, findPlaceholders, type Placeholder } from '@shared/placeholders'
-import type { IpcResult } from '@shared/ipc-contract'
+import type { IpcResponse, IpcResult } from '@shared/ipc-contract'
+import type { ExportFormat, ImportMode, ImportSummary } from '@shared/exchange'
 import { useWorkspaceStore } from './workspaces'
 
 /** How a saved item is sent to a terminal. */
@@ -70,6 +71,9 @@ export interface ContextMenuState {
   entries: MenuEntry[]
 }
 
+export type ImportPreview = NonNullable<IpcResponse<'library:importOpen'>>
+export type ShellHistory = IpcResponse<'library:readHistory'>
+
 const EXPANDED_KEY = 'myterminal.library.expanded'
 const PLACEHOLDER_KEY = 'myterminal.library.placeholderValues'
 const DANGEROUS_LABEL = 'dangerous'
@@ -105,6 +109,9 @@ export const useLibraryStore = defineStore('library', () => {
   const confirmRequest = shallowRef<ConfirmRequest | null>(null)
   const contextMenu = shallowRef<ContextMenuState | null>(null)
   const searchFocusRequest = ref(0)
+  const importPreview = shallowRef<ImportPreview | null>(null)
+  const history = shallowRef<ShellHistory | null>(null)
+  const notice = ref<string | null>(null)
 
   const labelById = computed(() => new Map(labels.value.map((l) => [l.id, l])))
   const tagById = computed(() => new Map(tags.value.map((t) => [t.id, t])))
@@ -425,6 +432,90 @@ export const useLibraryStore = defineStore('library', () => {
     await refresh()
   }
 
+  // ---- export and import ---------------------------------------------------------
+
+  let noticeTimer: ReturnType<typeof setTimeout> | undefined
+  function showNotice(message: string): void {
+    notice.value = message
+    clearTimeout(noticeTimer)
+    noticeTimer = setTimeout(() => (notice.value = null), 6000)
+  }
+
+  const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
+
+  async function exportLibrary(folderId: string | null, format: ExportFormat): Promise<void> {
+    const result = unwrap(await window.api.library.exportToFile(folderId, format))
+    if (result?.saved) {
+      showNotice(`Exported ${plural(result.items, 'item')} to ${result.fileName ?? 'file'}.`)
+    }
+  }
+
+  async function openImport(): Promise<void> {
+    const preview = unwrap(await window.api.library.importOpen())
+    if (preview) importPreview.value = preview
+  }
+
+  function describeImport(summary: ImportSummary): string {
+    const parts = [`${plural(summary.itemsAdded, 'item')} added`]
+    if (summary.itemsUpdated) parts.push(`${summary.itemsUpdated} updated`)
+    if (summary.itemsSkipped) parts.push(`${summary.itemsSkipped} unchanged`)
+    if (summary.foldersAdded) parts.push(plural(summary.foldersAdded, 'folder') + ' created')
+    if (summary.labelsAdded) parts.push(plural(summary.labelsAdded, 'label') + ' created')
+    return parts.join(', ')
+  }
+
+  async function applyImport(mode: ImportMode, folderName?: string): Promise<boolean> {
+    const preview = importPreview.value
+    if (!preview) return false
+    const summary = unwrap(
+      await window.api.library.importApply({ token: preview.token, mode, folderName })
+    )
+    if (!summary) return false
+    importPreview.value = null
+    showNotice(`Imported ${preview.fileName}: ${describeImport(summary)}.`)
+    await refresh()
+    return true
+  }
+
+  async function openHistoryImport(): Promise<void> {
+    const result = unwrap(await window.api.library.readHistory())
+    if (result) history.value = result
+  }
+
+  async function importCommands(
+    commands: string[],
+    target: { folderId: string | null } | { newFolderName: string }
+  ): Promise<boolean> {
+    const result = unwrap(
+      await window.api.library.importCommands({ commands: [...commands], ...target })
+    )
+    if (!result) return false
+    history.value = null
+    showNotice(
+      `Saved ${plural(result.added, 'command')}` +
+        (result.skipped ? ` (${result.skipped} already in the library)` : '') +
+        '.'
+    )
+    await refresh()
+    if (result.folderId) revealFolder(result.folderId)
+    return true
+  }
+
+  function libraryMenu(x: number, y: number): void {
+    openMenu(x, y, [
+      { label: 'Import from file...', action: () => void openImport() },
+      { label: 'Import from shell history...', action: () => void openHistoryImport() },
+      { separator: true, label: '' },
+      { label: 'Export library...', action: () => void exportLibrary(null, 'mytermlib') },
+      {
+        label: 'Export as Markdown cheat sheet...',
+        action: () => void exportLibrary(null, 'markdown')
+      },
+      { separator: true, label: '' },
+      { label: 'Labels and tags...', action: () => (labelManagerOpen.value = true) }
+    ])
+  }
+
   // ---- running -----------------------------------------------------------------
 
   function askPlaceholders(item: Item, placeholders: Placeholder[]) {
@@ -553,6 +644,12 @@ export const useLibraryStore = defineStore('library', () => {
       { label: 'Rename...', action: () => void renameFolder(folder) },
       { label: 'Move to library root', action: () => void moveFolder(folder, null) },
       { separator: true, label: '' },
+      { label: 'Export folder...', action: () => void exportLibrary(folder.id, 'mytermlib') },
+      {
+        label: 'Export folder as Markdown...',
+        action: () => void exportLibrary(folder.id, 'markdown')
+      },
+      { separator: true, label: '' },
       { label: 'Delete folder', danger: true, action: () => void deleteFolder(folder) }
     ])
   }
@@ -592,6 +689,9 @@ export const useLibraryStore = defineStore('library', () => {
     promptRequest,
     confirmRequest,
     contextMenu,
+    importPreview,
+    history,
+    notice,
     openMenu,
     closeMenu,
     // actions
@@ -616,6 +716,13 @@ export const useLibraryStore = defineStore('library', () => {
     saveSelection,
     itemMenu,
     folderMenu,
-    isDangerous
+    libraryMenu,
+    isDangerous,
+    exportLibrary,
+    openImport,
+    applyImport,
+    openHistoryImport,
+    importCommands,
+    showNotice
   }
 })

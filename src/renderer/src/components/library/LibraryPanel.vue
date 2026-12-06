@@ -48,6 +48,11 @@ function onRootDrop(event: DragEvent): void {
   }
 }
 
+function openLibraryMenu(event: MouseEvent): void {
+  const rect = (event.currentTarget as HTMLElement).getBoundingClientRect()
+  library.libraryMenu(rect.left, rect.bottom + 4)
+}
+
 function onListKey(event: KeyboardEvent): void {
   if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return
   const rows = [
@@ -87,11 +92,11 @@ function onListKey(event: KeyboardEvent): void {
         </button>
         <button
           class="mt-icon-btn"
-          title="Labels and tags"
-          data-testid="library-labels"
-          @click="library.labelManagerOpen = true"
+          title="Import, export, labels and tags"
+          data-testid="library-menu"
+          @click="openLibraryMenu"
         >
-          &#9873;
+          &#8943;
         </button>
       </span>
     </header>
@@ -127,6 +132,9 @@ function onListKey(event: KeyboardEvent): void {
     </div>
 
     <p v-if="library.error" class="mt-error">{{ library.error }}</p>
+    <p v-if="library.notice" class="library__notice" role="status" data-testid="library-notice">
+      {{ library.notice }}
+    </p>
 
     <ul v-if="library.searching" class="library__list" @keydown="onListKey">
       <ItemRow v-for="item in library.results ?? []" :key="item.id" :item="item" show-path />
@@ -147,8 +155,8 @@ function onListKey(event: KeyboardEvent): void {
       <FolderNode v-for="folder in rootFolders" :key="folder.id" :folder="folder" :depth="0" />
       <ItemRow v-for="item in rootItems" :key="item.id" :item="item" />
       <li v-if="empty" class="library__empty">
-        Nothing saved yet. Select text in a terminal and press Ctrl+Shift+S, or click + to add a
-        command, snippet or script.
+        Nothing saved yet. Select text in a terminal and press Ctrl+Shift+S, click + to add a
+        command, or use the &#8943; menu to import from a file or your shell history.
       </li>
     </ul>
   </section>
@@ -216,6 +224,14 @@ function onListKey(event: KeyboardEvent): void {
 }
 .library__tree--drop {
   box-shadow: inset 0 0 0 1px var(--accent);
+}
+.library__notice {
+  margin: 0;
+  padding: 6px 8px;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--ok) 15%, transparent);
+  color: var(--text);
+  font-size: 12px;
 }
 .library__empty {
   padding: 4px;
