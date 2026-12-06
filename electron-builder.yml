@@ -22,13 +22,15 @@ win:
       arch: [x64]
     - target: portable
       arch: [x64]
-  artifactName: ${productName}-${version}-${arch}-${target}.${ext}
 nsis:
+  artifactName: ${productName}-Setup-${version}-${arch}.${ext}
   oneClick: false
   perMachine: false
   allowToChangeInstallationDirectory: true
   createDesktopShortcut: true
   shortcutName: MyTerminal
+portable:
+  artifactName: ${productName}-${version}-${arch}-portable.${ext}
 # Linux installers are planned for a later phase; this target exists for local testing.
 linux:
   target: [AppImage]
