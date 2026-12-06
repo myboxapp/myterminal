@@ -1,8 +1,10 @@
 :root {
   color-scheme: dark;
+  --bg-app: #14161a;
   --bg: #1b1d23;
   --bg-sidebar: #16181d;
   --border: #2c2f38;
+  --hover: rgb(255 255 255 / 6%);
   --text: #e4e6eb;
   --text-muted: #8b909c;
   --accent: #5b9dff;
@@ -14,6 +16,22 @@
   --statusbar-height: 28px;
   --font-ui: 'Segoe UI', system-ui, -apple-system, 'Ubuntu', sans-serif;
   --font-mono: 'Cascadia Mono', 'Consolas', 'DejaVu Sans Mono', ui-monospace, monospace;
+}
+
+:root[data-theme='light'] {
+  color-scheme: light;
+  --bg-app: #e9eaee;
+  --bg: #fbfbfc;
+  --bg-sidebar: #f2f3f5;
+  --border: #d5d7dd;
+  --hover: rgb(0 0 0 / 5%);
+  --text: #24262c;
+  --text-muted: #6b7080;
+  --accent: #2f6fdb;
+  --accent-soft: rgb(47 111 219 / 12%);
+  --ok: #1f8a55;
+  --warn: #c48a10;
+  --danger: #c8303a;
 }
 
 *,
@@ -33,7 +51,11 @@ body {
   font-family: var(--font-ui);
   font-size: 13px;
   color: var(--text);
-  background: var(--bg);
+  background: var(--bg-app);
   user-select: none;
   overflow: hidden;
+}
+
+button {
+  font-family: inherit;
 }

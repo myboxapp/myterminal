@@ -1,13 +1,29 @@
 import { z } from 'zod'
-import type { IpcChannelName } from './ipc-channels'
+import type { IpcChannelName, IpcEventChannelName, IpcSendChannelName } from './ipc-channels'
 
 /**
- * Single source of truth for every request/response IPC channel.
+ * Single source of truth for everything that crosses the process boundary.
  *
- * Main validates each request and response against these schemas, and the
- * preload only exposes channels listed here. Adding a feature means adding a
- * channel here first; nothing else can cross the process boundary.
+ * - `ipcContract`: request/response channels. Main validates both sides.
+ * - `ipcSendContract`: fire-and-forget messages from the renderer. Main validates them.
+ * - `ipcEventContract`: events main pushes to the renderer.
+ *
+ * The preload only forwards channels listed in `ipc-channels.ts`. Adding a
+ * feature means adding a channel here first; nothing else can cross.
  */
+
+const sessionId = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/)
+const dimension = z.number().int().min(1).max(1000)
+
+export const shellProfileSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  command: z.string(),
+  args: z.array(z.string()),
+  isDefault: z.boolean()
+})
+export type ShellProfile = z.infer<typeof shellProfileSchema>
+
 export const ipcContract = {
   'app:getInfo': {
     request: z.undefined(),
@@ -16,6 +32,7 @@ export const ipcContract = {
       version: z.string(),
       platform: z.enum(['win32', 'linux', 'darwin']),
       arch: z.string(),
+      testMode: z.boolean(),
       versions: z.object({
         electron: z.string(),
         chrome: z.string(),
@@ -30,15 +47,73 @@ export const ipcContract = {
   'window:new': {
     request: z.undefined(),
     response: z.object({ windowId: z.number().int().positive() })
+  },
+  'shell:listProfiles': {
+    request: z.undefined(),
+    response: z.array(shellProfileSchema)
+  },
+  'pty:create': {
+    request: z.object({
+      sessionId,
+      profileId: z.string().max(64).optional(),
+      cols: dimension,
+      rows: dimension,
+      cwd: z.string().max(4_096).optional()
+    }),
+    response: z.object({
+      sessionId,
+      pid: z.number().int(),
+      profileId: z.string(),
+      title: z.string()
+    })
+  },
+  'pty:kill': {
+    request: z.object({ sessionId }),
+    response: z.object({ killed: z.boolean() })
+  },
+  'clipboard:readText': {
+    request: z.undefined(),
+    response: z.object({ text: z.string() })
+  },
+  'clipboard:writeText': {
+    request: z.object({ text: z.string().max(10_000_000) }),
+    response: z.object({ written: z.boolean() })
+  },
+  'shell:openExternal': {
+    request: z.object({ url: z.url({ protocol: /^https?$/ }).max(8_192) }),
+    response: z.object({ opened: z.boolean() })
   }
 } as const satisfies Record<IpcChannelName, { request: z.ZodType; response: z.ZodType }>
+
+export const ipcSendContract = {
+  // 1 MB cap per write keeps a runaway paste from flooding the PTY in one message.
+  'pty:write': z.object({ sessionId, data: z.string().max(1_000_000) }),
+  'pty:resize': z.object({ sessionId, cols: dimension, rows: dimension })
+} as const satisfies Record<IpcSendChannelName, z.ZodType>
+
+export const ipcEventContract = {
+  'pty:data': z.object({ sessionId, data: z.string() }),
+  'pty:exit': z.object({
+    sessionId,
+    exitCode: z.number().int(),
+    signal: z.number().int().optional()
+  })
+} as const satisfies Record<IpcEventChannelName, z.ZodType>
 
 export type IpcContract = typeof ipcContract
 export type IpcChannel = keyof IpcContract
 export type IpcRequest<C extends IpcChannel> = z.input<IpcContract[C]['request']>
 export type IpcResponse<C extends IpcChannel> = z.output<IpcContract[C]['response']>
 
+export type IpcSendChannel = keyof typeof ipcSendContract
+export type IpcSendPayload<C extends IpcSendChannel> = z.input<(typeof ipcSendContract)[C]>
+
+export type IpcEventChannel = keyof typeof ipcEventContract
+export type IpcEventPayload<C extends IpcEventChannel> = z.output<(typeof ipcEventContract)[C]>
+
 export const ipcChannels = Object.keys(ipcContract) as IpcChannel[]
+export const ipcSendChannels = Object.keys(ipcSendContract) as IpcSendChannel[]
+export const ipcEventChannels = Object.keys(ipcEventContract) as IpcEventChannel[]
 
 export function isIpcChannel(value: unknown): value is IpcChannel {
   return typeof value === 'string' && Object.hasOwn(ipcContract, value)

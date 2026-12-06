@@ -1,35 +1,106 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted } from 'vue'
+import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { useAppStore } from './stores/app'
-import AppSidebar from './components/AppSidebar.vue'
-import PaneArea from './components/PaneArea.vue'
+import { useWorkspaceStore } from './stores/workspaces'
+import { matchShortcut, type ShortcutAction } from './lib/shortcuts'
+import WorkspaceSidebar from './components/WorkspaceSidebar.vue'
+import LayoutNodeView from './components/LayoutNodeView.vue'
 import StatusBar from './components/StatusBar.vue'
+import ShortcutHelp from './components/ShortcutHelp.vue'
 
-const store = useAppStore()
+const app = useAppStore()
+const store = useWorkspaceStore()
+const showHelp = ref(false)
 
-function onKeydown(event: KeyboardEvent): void {
-  const mod = event.ctrlKey || event.metaKey
-  if (mod && event.shiftKey && event.key.toLowerCase() === 'b') {
-    event.preventDefault()
-    store.toggleSidebar()
-  } else if (mod && event.shiftKey && event.key.toLowerCase() === 'n') {
-    event.preventDefault()
-    void window.api.window.open()
+function run(action: ShortcutAction): void {
+  const sessionId = store.activeTab?.sessionId
+  switch (action.type) {
+    case 'newTab':
+      return store.newTab()
+    case 'closeTab':
+      if (store.activeTab) store.closeTab(store.activeTab.id)
+      return
+    case 'nextTab':
+      return store.cycleTab(1)
+    case 'prevTab':
+      return store.cycleTab(-1)
+    case 'splitRight':
+      return store.split('horizontal')
+    case 'splitDown':
+      return store.split('vertical')
+    case 'newWindow':
+      void window.api.window.open()
+      return
+    case 'newWorkspace':
+      return store.newWorkspace()
+    case 'selectWorkspace':
+      return store.selectWorkspaceIndex(action.index)
+    case 'toggleSidebar':
+      return app.toggleSidebar()
+    case 'find':
+      store.findOpenForPane = store.focusedPane?.id ?? null
+      return
+    case 'copy':
+      if (sessionId) store.registry.copySelection(sessionId)
+      return
+    case 'paste':
+      if (sessionId) void store.registry.paste(sessionId)
+      return
+    case 'focusPane':
+      return store.moveFocus(action.direction)
+    case 'zoom':
+      return store.zoom(action.delta)
   }
 }
 
-onMounted(() => {
-  void store.load()
-  window.addEventListener('keydown', onKeydown)
+function onKeydown(event: KeyboardEvent): void {
+  if (event.key === 'Escape' && showHelp.value) {
+    showHelp.value = false
+    return
+  }
+  const action = matchShortcut(event)
+  if (!action) return
+  event.preventDefault()
+  event.stopPropagation()
+  run(action)
+}
+
+onMounted(async () => {
+  // Capture phase: app shortcuts win before xterm sees the key.
+  window.addEventListener('keydown', onKeydown, true)
+  await app.load()
+  await store.init()
+  if (app.info?.testMode) {
+    ;(window as unknown as { __myterminal: unknown }).__myterminal = {
+      activeBufferText: () =>
+        store.activeTab ? store.registry.bufferText(store.activeTab.sessionId) : '',
+      tabCount: () => document.querySelectorAll('[data-testid="tab"]').length
+    }
+  }
 })
-onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
+onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown, true))
 </script>
 
 <template>
-  <div class="shell" :class="{ 'shell--no-sidebar': !store.sidebarVisible }">
-    <AppSidebar v-if="store.sidebarVisible" class="shell__sidebar" />
-    <PaneArea class="shell__main" />
-    <StatusBar class="shell__status" />
+  <div class="shell" :class="{ 'shell--no-sidebar': !app.sidebarVisible }">
+    <WorkspaceSidebar v-if="app.sidebarVisible" class="shell__sidebar" />
+    <main class="shell__main">
+      <div
+        v-for="ws in store.workspaces"
+        v-show="ws.id === store.activeWorkspaceId"
+        :key="ws.id"
+        class="workspace"
+        :data-workspace-id="ws.id"
+      >
+        <LayoutNodeView
+          :node="ws.root"
+          :workspace-visible="ws.id === store.activeWorkspaceId"
+          :multi-pane="ws.root.kind === 'split'"
+        />
+      </div>
+    </main>
+    <StatusBar class="shell__status" @help="showHelp = true" />
+    <ShortcutHelp v-if="showHelp" @close="showHelp = false" />
   </div>
 </template>
 
@@ -54,6 +125,16 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 }
 .shell__main {
   grid-area: main;
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  background: var(--bg-app);
+}
+.workspace {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  padding: 8px;
 }
 .shell__status {
   grid-area: status;

@@ -8,7 +8,20 @@ files:
   - out/**
   - package.json
   - '!**/*.map'
+  # Linux has no node-pty prebuild; keep the binary compiled at install time.
+  - node_modules/node-pty/build/Release/*.node
+  - node_modules/node-pty/build/Release/spawn-helper
+  # Other platforms' prebuilds are dead weight.
+  - '!node_modules/node-pty/prebuilds/darwin-*/**'
+  - '!node_modules/node-pty/deps/**'
+  - '!node_modules/node-pty/src/**'
+  - '!node_modules/node-pty/third_party/**'
+# node-pty uses N-API, so its binary works in Electron without a rebuild against Electron headers.
+npmRebuild: false
 asar: true
+# node-pty spawns helper binaries (conpty.dll, OpenConsole.exe) that cannot run from inside an asar archive.
+asarUnpack:
+  - node_modules/node-pty/**
 electronFuses:
   runAsNode: false
   enableNodeOptionsEnvironmentVariable: false

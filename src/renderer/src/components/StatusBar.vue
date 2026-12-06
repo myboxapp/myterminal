@@ -1,23 +1,40 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useAppStore } from '../stores/app'
+import { useWorkspaceStore } from '../stores/workspaces'
 
-const store = useAppStore()
+const app = useAppStore()
+const store = useWorkspaceStore()
+const emit = defineEmits<{ help: [] }>()
+
 const left = computed(() => {
-  if (store.error) return `IPC error: ${store.error}`
-  if (!store.info) return 'Loading...'
-  const { version, platform, arch } = store.info
-  return `MyTerminal ${version}  |  ${platform} ${arch}`
+  if (app.error) return `IPC error: ${app.error}`
+  const parts: string[] = []
+  if (store.activeWorkspace) parts.push(store.activeWorkspace.name)
+  if (store.activeTab) parts.push(store.activeTab.title)
+  if (store.terminalSize) parts.push(`${store.terminalSize.cols}x${store.terminalSize.rows}`)
+  return parts.join('  |  ')
 })
-const right = computed(() =>
-  store.info ? `Electron ${store.info.versions.electron}  |  Node ${store.info.versions.node}` : ''
-)
 </script>
 
 <template>
   <footer class="status" data-testid="status-bar">
     <span data-testid="status-left">{{ left }}</span>
-    <span>{{ right }}</span>
+    <span class="status__right">
+      <button class="status__btn" title="Keyboard shortcuts" @click="emit('help')">
+        Shortcuts
+      </button>
+      <button
+        class="status__btn"
+        title="Toggle light/dark theme"
+        data-testid="theme-toggle"
+        @click="store.setTheme(store.theme === 'dark' ? 'light' : 'dark')"
+      >
+        {{ store.theme === 'dark' ? 'Dark' : 'Light' }}
+      </button>
+      <span>{{ store.fontSize }}px</span>
+      <span v-if="app.info" data-testid="status-version">MyTerminal {{ app.info.version }}</span>
+    </span>
   </footer>
 </template>
 
@@ -26,10 +43,30 @@ const right = computed(() =>
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 12px;
   padding: 0 12px;
   font-size: 12px;
   color: var(--text-muted);
   border-top: 1px solid var(--border);
   background: var(--bg-sidebar);
+  white-space: nowrap;
+}
+.status__right {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.status__btn {
+  padding: 1px 6px;
+  border: none;
+  border-radius: 3px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.status__btn:hover {
+  background: var(--hover);
+  color: var(--text);
 }
 </style>

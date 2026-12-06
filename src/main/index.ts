@@ -1,5 +1,6 @@
-import { app, BrowserWindow } from 'electron'
+import { app, BrowserWindow, Menu } from 'electron'
 import { registerIpcHandlers } from './handlers'
+import { ptyManager } from './pty'
 import { hardenSession, hardenWebContents } from './security'
 import { createMainWindow } from './windows'
 
@@ -19,6 +20,9 @@ if (!app.requestSingleInstanceLock()) {
 
   void app.whenReady().then(() => {
     app.setAppUserModelId('io.github.myboxapp.myterminal')
+    // No application menu: its default accelerators (Ctrl+R reload, Ctrl+W close,
+    // Ctrl+Shift+I devtools...) would steal keys that belong to the shell.
+    Menu.setApplicationMenu(null)
     hardenSession()
     registerIpcHandlers()
     createMainWindow()
@@ -27,6 +31,8 @@ if (!app.requestSingleInstanceLock()) {
       if (BrowserWindow.getAllWindows().length === 0) createMainWindow()
     })
   })
+
+  app.on('will-quit', () => ptyManager.killAll())
 
   app.on('window-all-closed', () => {
     if (process.platform !== 'darwin') app.quit()

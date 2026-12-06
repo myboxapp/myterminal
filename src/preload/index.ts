@@ -1,7 +1,16 @@
 import { contextBridge, ipcRenderer } from 'electron'
-// Type-only import: zod schemas stay in main, the preload bundles no runtime deps.
-import type { IpcChannel, IpcRequest, IpcResponse, IpcResult } from '@shared/ipc-contract'
-import { isIpcChannelName } from '@shared/ipc-channels'
+// Type-only imports: zod schemas stay in main, the preload bundles no runtime deps.
+import type {
+  IpcChannel,
+  IpcEventChannel,
+  IpcEventPayload,
+  IpcRequest,
+  IpcResponse,
+  IpcResult,
+  IpcSendChannel,
+  IpcSendPayload
+} from '@shared/ipc-contract'
+import { isIpcChannelName, isIpcEventChannelName, isIpcSendChannelName } from '@shared/ipc-channels'
 
 function invoke<C extends IpcChannel>(
   channel: C,
@@ -16,6 +25,32 @@ function invoke<C extends IpcChannel>(
   return ipcRenderer.invoke(channel, request) as Promise<IpcResult<IpcResponse<C>>>
 }
 
+function send<C extends IpcSendChannel>(channel: C, payload: IpcSendPayload<C>): void {
+  if (isIpcSendChannelName(channel)) ipcRenderer.send(channel, payload)
+}
+
+type Listener<C extends IpcEventChannel> = (payload: IpcEventPayload<C>) => void
+
+/** One IPC listener per event channel, fanned out to subscribers. */
+const listeners = new Map<IpcEventChannel, Set<Listener<IpcEventChannel>>>()
+
+function subscribe<C extends IpcEventChannel>(channel: C, listener: Listener<C>): () => void {
+  if (!isIpcEventChannelName(channel)) return () => {}
+  let set = listeners.get(channel)
+  if (!set) {
+    const created = new Set<Listener<IpcEventChannel>>()
+    listeners.set(channel, created)
+    ipcRenderer.on(channel, (_event, payload: IpcEventPayload<C>) => {
+      for (const fn of created) fn(payload)
+    })
+    set = created
+  }
+  set.add(listener as Listener<IpcEventChannel>)
+  return () => {
+    set.delete(listener as Listener<IpcEventChannel>)
+  }
+}
+
 /** The only surface the renderer can reach. No raw ipcRenderer, no Node APIs. */
 const api = {
   app: {
@@ -24,6 +59,25 @@ const api = {
   },
   window: {
     open: () => invoke('window:new', undefined)
+  },
+  shells: {
+    list: () => invoke('shell:listProfiles', undefined)
+  },
+  pty: {
+    create: (request: IpcRequest<'pty:create'>) => invoke('pty:create', request),
+    kill: (sessionId: string) => invoke('pty:kill', { sessionId }),
+    write: (sessionId: string, data: string) => send('pty:write', { sessionId, data }),
+    resize: (sessionId: string, cols: number, rows: number) =>
+      send('pty:resize', { sessionId, cols, rows }),
+    onData: (listener: Listener<'pty:data'>) => subscribe('pty:data', listener),
+    onExit: (listener: Listener<'pty:exit'>) => subscribe('pty:exit', listener)
+  },
+  clipboard: {
+    readText: () => invoke('clipboard:readText', undefined),
+    writeText: (text: string) => invoke('clipboard:writeText', { text })
+  },
+  links: {
+    open: (url: string) => invoke('shell:openExternal', { url })
   }
 } as const
 

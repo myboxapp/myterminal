@@ -1,10 +1,15 @@
-import { ipcMain, type IpcMainInvokeEvent } from 'electron'
+import { ipcMain, type IpcMainEvent, type IpcMainInvokeEvent, type WebContents } from 'electron'
+import type { z } from 'zod'
 import {
   ipcContract,
+  ipcSendContract,
   type IpcChannel,
+  type IpcEventChannel,
+  type IpcEventPayload,
   type IpcRequest,
   type IpcResponse,
-  type IpcResult
+  type IpcResult,
+  type IpcSendChannel
 } from '@shared/ipc-contract'
 
 type Handler<C extends IpcChannel> = (
@@ -67,4 +72,30 @@ export function handle<C extends IpcChannel>(
     }
     return runHandler(channel, handler, rawRequest, event)
   })
+}
+
+/**
+ * Registers a listener for a fire-and-forget channel. Payloads that fail
+ * validation, or come from an untrusted sender, are dropped.
+ */
+export function onSend<C extends IpcSendChannel>(
+  channel: C,
+  listener: (payload: z.output<(typeof ipcSendContract)[C]>, event: IpcMainEvent) => void,
+  isTrustedSender: (event: IpcMainEvent) => boolean
+): void {
+  ipcMain.on(channel, (event, raw: unknown) => {
+    if (!isTrustedSender(event)) return
+    const parsed = ipcSendContract[channel].safeParse(raw)
+    if (!parsed.success) return
+    listener(parsed.data as z.output<(typeof ipcSendContract)[C]>, event)
+  })
+}
+
+/** Sends a typed event to one renderer. */
+export function emit<C extends IpcEventChannel>(
+  contents: WebContents,
+  channel: C,
+  payload: IpcEventPayload<C>
+): void {
+  if (!contents.isDestroyed()) contents.send(channel, payload)
 }

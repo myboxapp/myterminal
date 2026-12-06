@@ -1,12 +1,40 @@
 /**
- * Plain list of IPC channel names, with no runtime dependencies, so the
- * sandboxed preload can import it. Must match the keys of `ipcContract`
+ * Plain lists of IPC channel names, with no runtime dependencies, so the
+ * sandboxed preload can import them. Must match `src/shared/ipc-contract.ts`
  * (checked by tests/unit/ipc-contract.test.ts).
  */
-export const IPC_CHANNELS = ['app:getInfo', 'app:ping', 'window:new'] as const
+
+/** Request/response channels (renderer invokes, main answers). */
+export const IPC_CHANNELS = [
+  'app:getInfo',
+  'app:ping',
+  'window:new',
+  'shell:listProfiles',
+  'pty:create',
+  'pty:kill',
+  'clipboard:readText',
+  'clipboard:writeText',
+  'shell:openExternal'
+] as const
+
+/** Fire-and-forget channels (renderer sends, main validates, no reply). */
+export const IPC_SEND_CHANNELS = ['pty:write', 'pty:resize'] as const
+
+/** Events pushed from main to the renderer. */
+export const IPC_EVENT_CHANNELS = ['pty:data', 'pty:exit'] as const
 
 export type IpcChannelName = (typeof IPC_CHANNELS)[number]
+export type IpcSendChannelName = (typeof IPC_SEND_CHANNELS)[number]
+export type IpcEventChannelName = (typeof IPC_EVENT_CHANNELS)[number]
 
 export function isIpcChannelName(value: unknown): value is IpcChannelName {
   return typeof value === 'string' && (IPC_CHANNELS as readonly string[]).includes(value)
+}
+
+export function isIpcSendChannelName(value: unknown): value is IpcSendChannelName {
+  return typeof value === 'string' && (IPC_SEND_CHANNELS as readonly string[]).includes(value)
+}
+
+export function isIpcEventChannelName(value: unknown): value is IpcEventChannelName {
+  return typeof value === 'string' && (IPC_EVENT_CHANNELS as readonly string[]).includes(value)
 }

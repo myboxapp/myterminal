@@ -1,4 +1,11 @@
-import { app, session, shell, type IpcMainInvokeEvent, type WebContents } from 'electron'
+import {
+  app,
+  session,
+  shell,
+  type IpcMainEvent,
+  type IpcMainInvokeEvent,
+  type WebContents
+} from 'electron'
 
 /** Origin the renderer is served from: Vite dev server in development, file:// in production. */
 export function rendererOrigin(): string {
@@ -14,11 +21,11 @@ export function isTrustedUrl(url: string | undefined): boolean {
     : url.startsWith(`${origin}/`) || url === origin
 }
 
-export function isTrustedSender(event: IpcMainInvokeEvent): boolean {
+export function isTrustedSender(event: IpcMainInvokeEvent | IpcMainEvent): boolean {
   return isTrustedUrl(event.senderFrame?.url)
 }
 
-function isSafeExternalUrl(url: string): boolean {
+export function isSafeExternalUrl(url: string): boolean {
   try {
     const { protocol } = new URL(url)
     return protocol === 'https:' || protocol === 'http:' || protocol === 'mailto:'

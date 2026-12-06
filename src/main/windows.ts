@@ -1,5 +1,6 @@
 import { join } from 'node:path'
 import { BrowserWindow, app } from 'electron'
+import { ptyManager } from './pty'
 import { hardenWebContents } from './security'
 
 const windows = new Set<BrowserWindow>()
@@ -25,8 +26,22 @@ export function createMainWindow(): BrowserWindow {
   })
 
   hardenWebContents(win.webContents)
+  if (!app.isPackaged) {
+    // Development only: F12 toggles DevTools (there is no menu to open them).
+    win.webContents.on('before-input-event', (_event, input) => {
+      if (input.type === 'keyDown' && input.key === 'F12') win.webContents.toggleDevTools()
+    })
+  }
   windows.add(win)
-  win.on('closed', () => windows.delete(win))
+  const contentsId = win.webContents.id
+  // Shells die with their window; a reload also starts from a clean slate.
+  win.webContents.on('did-start-navigation', (details) => {
+    if (details.isMainFrame && !details.isSameDocument) ptyManager.killOwner(contentsId)
+  })
+  win.on('closed', () => {
+    windows.delete(win)
+    ptyManager.killOwner(contentsId)
+  })
   win.once('ready-to-show', () => win.show())
 
   const devUrl = process.env['ELECTRON_RENDERER_URL']

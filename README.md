@@ -2,9 +2,27 @@
 
 A desktop terminal for Windows and Linux with workspaces, split panes, SSH, SFTP, port forwarding and a searchable library of saved commands, snippets, scripts and servers.
 
-![MyTerminal foundation build](docs/screenshot-phase0.png)
+![MyTerminal with split panes and workspaces](docs/screenshot.png)
 
-> **Status:** Phase 0 (foundation). The app shell, secure IPC, tests and CI are in place. Terminals arrive in Phase 1.
+> **Status:** Phase 1 (local terminals). Workspaces, split panes, per-pane tabs and local shells work. The saved-command library arrives in Phase 2.
+
+## Keyboard shortcuts
+
+| Keys                        | Action                                                                 |
+| --------------------------- | ---------------------------------------------------------------------- |
+| Ctrl+Shift+T / Ctrl+Shift+W | New tab / close tab                                                    |
+| Ctrl+Tab / Ctrl+Shift+Tab   | Next / previous tab                                                    |
+| Ctrl+Shift+D / Ctrl+Shift+E | Split right / split down                                               |
+| Alt+Arrow                   | Move focus between panes                                               |
+| Ctrl+Shift+O                | New workspace                                                          |
+| Ctrl+1 ... Ctrl+9           | Switch workspace                                                       |
+| Ctrl+Shift+N                | New window                                                             |
+| Ctrl+Shift+B                | Toggle sidebar                                                         |
+| Ctrl+Shift+F                | Find in terminal                                                       |
+| Ctrl+Shift+C / Ctrl+Shift+V | Copy / paste (Ctrl+C with a selection and Ctrl+V also work on Windows) |
+| Ctrl+= / Ctrl+- / Ctrl+0    | Zoom in / out / reset                                                  |
+
+Plain Ctrl+letter keys always go to the shell. Right-click copies the selection or pastes. Ctrl+click opens a link. Drag tabs to reorder them or move them to another pane, and drag workspaces to reorder them. Double-click a workspace to rename it.
 
 ## Planned features
 
