@@ -1,15 +1,33 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useAppStore } from './stores/app'
 import { useWorkspaceStore } from './stores/workspaces'
+import { useLibraryStore } from './stores/library'
 import { matchShortcut, type ShortcutAction } from './lib/shortcuts'
 import WorkspaceSidebar from './components/WorkspaceSidebar.vue'
 import LayoutNodeView from './components/LayoutNodeView.vue'
 import StatusBar from './components/StatusBar.vue'
 import ShortcutHelp from './components/ShortcutHelp.vue'
+import LibraryDialogs from './components/library/LibraryDialogs.vue'
 
 const app = useAppStore()
 const store = useWorkspaceStore()
+const library = useLibraryStore()
+
+const dialogOpen = computed(
+  () =>
+    library.paletteOpen ||
+    !!library.editor ||
+    library.labelManagerOpen ||
+    !!library.placeholderRequest ||
+    !!library.promptRequest ||
+    !!library.confirmRequest
+)
+// Give the keyboard back to the terminal when the last dialog closes.
+watch(dialogOpen, (open) => {
+  const sessionId = store.activeTab?.sessionId
+  if (!open && sessionId) requestAnimationFrame(() => store.registry.focus(sessionId))
+})
 const showHelp = ref(false)
 
 function run(action: ShortcutAction): void {
@@ -50,6 +68,15 @@ function run(action: ShortcutAction): void {
       return store.moveFocus(action.direction)
     case 'zoom':
       return store.zoom(action.delta)
+    case 'palette':
+      library.paletteOpen = !library.paletteOpen
+      return
+    case 'saveSelection':
+      if (!library.editor) library.saveSelection()
+      return
+    case 'focusLibrary':
+      if (!app.sidebarVisible) app.toggleSidebar()
+      return library.focusSearch()
   }
 }
 
@@ -70,6 +97,7 @@ onMounted(async () => {
   window.addEventListener('keydown', onKeydown, true)
   await app.load()
   await store.init()
+  await library.init()
   if (app.info?.testMode) {
     ;(window as unknown as { __myterminal: unknown }).__myterminal = {
       activeBufferText: () =>
@@ -101,6 +129,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown, true))
     </main>
     <StatusBar class="shell__status" @help="showHelp = true" />
     <ShortcutHelp v-if="showHelp" @close="showHelp = false" />
+    <LibraryDialogs />
   </div>
 </template>
 

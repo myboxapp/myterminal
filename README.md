@@ -4,7 +4,21 @@ A desktop terminal for Windows and Linux with workspaces, split panes, SSH, SFTP
 
 ![MyTerminal with split panes and workspaces](docs/screenshot.png)
 
-> **Status:** Phase 1 (local terminals). Workspaces, split panes, per-pane tabs and local shells work. The saved-command library arrives in Phase 2.
+> **Status:** Phase 2 (library). Workspaces, split panes, per-pane tabs, local shells and the saved-command library work. SSH arrives in Phase 4.
+
+## Library
+
+Save commands, snippets and scripts in folders and find them again fast.
+
+![The library sidebar and command palette](docs/library.png)
+
+- **Commands** run in the current tab, **snippets** are pasted without pressing Enter, and **scripts** run in a new tab of their shell (PowerShell, cmd, bash, sh or zsh).
+- **Labels** (prod, staging, dev, dangerous, or your own) and optional **tags** show as coloured badges. Items labelled `dangerous` ask before they run.
+- **Search** the sidebar (Ctrl+Shift+L) or the command palette (Ctrl+Shift+P). Filters: `label:prod`, `tag:docker`, `type:script`, `is:fav`. Results rank by match, favourites and how often you use an item.
+- **Placeholders:** `ssh {{user:root}}@{{host}}` asks for `user` and `host` when you run it, and remembers the last values.
+- Select text in a terminal and press **Ctrl+Shift+S** to save it. Right-click an item for run, paste, new tab, copy, edit, duplicate, favourite and delete. Drag items and folders to move them.
+
+The library is stored in `myterminal.db` (SQLite with full-text search) in the app's data folder. Encryption with a master password arrives in Phase 6.
 
 ## Keyboard shortcuts
 
@@ -21,6 +35,9 @@ A desktop terminal for Windows and Linux with workspaces, split panes, SSH, SFTP
 | Ctrl+Shift+F                | Find in terminal                                                       |
 | Ctrl+Shift+C / Ctrl+Shift+V | Copy / paste (Ctrl+C with a selection and Ctrl+V also work on Windows) |
 | Ctrl+= / Ctrl+- / Ctrl+0    | Zoom in / out / reset                                                  |
+| Ctrl+Shift+P                | Command palette (search and run saved items)                           |
+| Ctrl+Shift+L                | Search the library in the sidebar                                      |
+| Ctrl+Shift+S                | Save the terminal selection (or a new item) to the library             |
 
 Plain Ctrl+letter keys always go to the shell. Right-click copies the selection or pastes. Ctrl+click opens a link. Drag tabs to reorder them or move them to another pane, and drag workspaces to reorder them. Double-click a workspace to rename it.
 
@@ -64,7 +81,7 @@ On Linux without a display, run the e2e test with `xvfb-run npm run test:e2e`.
 
 ## Architecture
 
-- `src/main`: Electron main process. Owns windows, IPC handlers and, later, shells, SSH and the database.
+- `src/main`: Electron main process. Owns windows, IPC handlers, shells (node-pty) and the library database (better-sqlite3-multiple-ciphers with FTS5); SSH comes later.
 - `src/preload`: a small typed bridge exposed to the UI as `window.api`.
 - `src/renderer`: the Vue 3 UI. It has no Node.js access.
 - `src/shared`: types and the IPC contract shared by all three.

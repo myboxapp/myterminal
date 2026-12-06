@@ -85,8 +85,7 @@ const api = {
     getItem: (id: string) => invoke('library:getItem', { id }),
     saveItem: (input: IpcRequest<'library:saveItem'>) => invoke('library:saveItem', input),
     deleteItem: (id: string) => invoke('library:deleteItem', { id }),
-    moveItem: (id: string, folderId: string | null) =>
-      invoke('library:moveItem', { id, folderId }),
+    moveItem: (id: string, folderId: string | null) => invoke('library:moveItem', { id, folderId }),
     setFavorite: (id: string, value: boolean) => invoke('library:setFavorite', { id, value }),
     markUsed: (id: string) => invoke('library:markUsed', { id }),
     saveFolder: (input: IpcRequest<'library:saveFolder'>) => invoke('library:saveFolder', input),

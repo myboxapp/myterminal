@@ -1,0 +1,25 @@
+<script setup lang="ts">
+import { useLibraryStore } from '../../stores/library'
+import CommandPalette from './CommandPalette.vue'
+import ConfirmDialog from './ConfirmDialog.vue'
+import ContextMenu from './ContextMenu.vue'
+import ItemEditor from './ItemEditor.vue'
+import LabelManager from './LabelManager.vue'
+import PlaceholderDialog from './PlaceholderDialog.vue'
+import PromptDialog from './PromptDialog.vue'
+
+const library = useLibraryStore()
+</script>
+
+<template>
+  <CommandPalette v-if="library.paletteOpen" />
+  <ItemEditor v-if="library.editor" :key="library.editor.id ?? 'new'" />
+  <LabelManager v-if="library.labelManagerOpen" />
+  <PlaceholderDialog v-if="library.placeholderRequest" :key="library.placeholderRequest.title" />
+  <PromptDialog v-if="library.promptRequest" :key="library.promptRequest.title" />
+  <ConfirmDialog v-if="library.confirmRequest" :key="library.confirmRequest.message" />
+  <ContextMenu
+    v-if="library.contextMenu"
+    :key="`${library.contextMenu.x},${library.contextMenu.y}`"
+  />
+</template>

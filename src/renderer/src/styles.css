@@ -12,7 +12,7 @@
   --ok: #4cc38a;
   --warn: #f2b84b;
   --danger: #f2555a;
-  --sidebar-width: 240px;
+  --sidebar-width: 264px;
   --statusbar-height: 28px;
   --font-ui: 'Segoe UI', system-ui, -apple-system, 'Ubuntu', sans-serif;
   --font-mono: 'Cascadia Mono', 'Consolas', 'DejaVu Sans Mono', ui-monospace, monospace;
@@ -58,4 +58,152 @@ body {
 
 button {
   font-family: inherit;
+}
+
+/* ---- badge colours (labels and tags) ---- */
+:root {
+  --badge-red: #f2555a;
+  --badge-orange: #f08a3c;
+  --badge-amber: #e7b53a;
+  --badge-green: #4cc38a;
+  --badge-teal: #2bb3b1;
+  --badge-blue: #5b9dff;
+  --badge-indigo: #7c7cf2;
+  --badge-purple: #b072f0;
+  --badge-pink: #ec6fb0;
+  --badge-gray: #8b909c;
+}
+[data-theme='light'] {
+  --badge-red: #c8303a;
+  --badge-orange: #c3601a;
+  --badge-amber: #a87a06;
+  --badge-green: #1f8a55;
+  --badge-teal: #13807e;
+  --badge-blue: #2f6fdb;
+  --badge-indigo: #5050c8;
+  --badge-purple: #8a45c8;
+  --badge-pink: #c23d86;
+  --badge-gray: #6b7080;
+}
+
+/* ---- shared dialog and form styles ---- */
+.mt-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  background: rgb(0 0 0 / 45%);
+}
+.mt-dialog {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: min(560px, calc(100vw - 48px));
+  max-height: calc(100vh - 48px);
+  padding: 16px 20px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-sidebar);
+  box-shadow: 0 16px 48px rgb(0 0 0 / 35%);
+  overflow-y: auto;
+  user-select: text;
+}
+.mt-dialog h2 {
+  margin: 0;
+  font-size: 15px;
+}
+.mt-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.mt-row {
+  display: flex;
+  gap: 12px;
+}
+.mt-row > * {
+  flex: 1;
+}
+.mt-input,
+.mt-select,
+.mt-textarea {
+  width: 100%;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+}
+.mt-textarea {
+  min-height: 72px;
+  resize: vertical;
+}
+.mt-mono {
+  font-family: var(--font-mono);
+}
+.mt-input:focus,
+.mt-select:focus,
+.mt-textarea:focus {
+  border-color: var(--accent);
+  outline: none;
+}
+.mt-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.mt-btn {
+  padding: 6px 14px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+}
+.mt-btn:hover {
+  background: var(--hover);
+}
+.mt-btn--primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #fff;
+}
+.mt-btn--primary:hover {
+  background: var(--accent);
+  filter: brightness(1.1);
+}
+.mt-btn--danger {
+  border-color: var(--danger);
+  background: var(--danger);
+  color: #fff;
+}
+.mt-btn--danger:hover {
+  background: var(--danger);
+  filter: brightness(1.1);
+}
+.mt-icon-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.mt-icon-btn:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+.mt-error {
+  margin: 0;
+  color: var(--danger);
+  font-size: 12px;
 }

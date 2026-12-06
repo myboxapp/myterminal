@@ -1,0 +1,621 @@
+import { defineStore } from 'pinia'
+import { computed, ref, shallowRef } from 'vue'
+import {
+  parseSearchQuery,
+  type BadgeColor,
+  type Folder,
+  type Item,
+  type ItemKind,
+  type ItemSummary,
+  type Label,
+  type LibrarySnapshot,
+  type ScriptLanguage,
+  type Tag
+} from '@shared/library'
+import { fillPlaceholders, findPlaceholders, type Placeholder } from '@shared/placeholders'
+import type { IpcResult } from '@shared/ipc-contract'
+import { useWorkspaceStore } from './workspaces'
+
+/** How a saved item is sent to a terminal. */
+export type RunMode = 'auto' | 'run' | 'paste' | 'newTab'
+
+/** What the item editor works on: an existing item, or a new one with prefilled fields. */
+export interface ItemDraft {
+  id?: string
+  kind: ItemKind
+  folderId: string | null
+  title: string
+  body: string
+  description: string
+  language: ScriptLanguage | null
+  isFavorite: boolean
+  labelIds: string[]
+  tagNames: string[]
+}
+
+export interface PlaceholderRequest {
+  title: string
+  placeholders: Placeholder[]
+  initial: Record<string, string>
+  body: string
+  resolve: (values: Record<string, string> | null) => void
+}
+
+export interface PromptRequest {
+  title: string
+  label: string
+  value: string
+  resolve: (value: string | null) => void
+}
+
+export interface ConfirmRequest {
+  title: string
+  message: string
+  confirmLabel: string
+  danger: boolean
+  resolve: (ok: boolean) => void
+}
+
+export interface MenuEntry {
+  label: string
+  hint?: string
+  danger?: boolean
+  separator?: boolean
+  action?: () => void
+}
+
+export interface ContextMenuState {
+  x: number
+  y: number
+  entries: MenuEntry[]
+}
+
+const EXPANDED_KEY = 'myterminal.library.expanded'
+const PLACEHOLDER_KEY = 'myterminal.library.placeholderValues'
+const DANGEROUS_LABEL = 'dangerous'
+
+function loadJson<T>(key: string, fallback: T): T {
+  try {
+    const raw = localStorage.getItem(key)
+    return raw ? (JSON.parse(raw) as T) : fallback
+  } catch {
+    return fallback
+  }
+}
+
+export const useLibraryStore = defineStore('library', () => {
+  const folders = shallowRef<Folder[]>([])
+  const labels = shallowRef<Label[]>([])
+  const tags = shallowRef<Tag[]>([])
+  const items = shallowRef<ItemSummary[]>([])
+  const loaded = ref(false)
+  const error = ref<string | null>(null)
+
+  const query = ref('')
+  const activeLabelIds = ref<string[]>([])
+  const results = shallowRef<ItemSummary[] | null>(null)
+  const expanded = ref<Set<string>>(new Set(loadJson<string[]>(EXPANDED_KEY, [])))
+
+  // Dialogs and menus (one of each at a time).
+  const editor = ref<ItemDraft | null>(null)
+  const labelManagerOpen = ref(false)
+  const paletteOpen = ref(false)
+  const placeholderRequest = shallowRef<PlaceholderRequest | null>(null)
+  const promptRequest = shallowRef<PromptRequest | null>(null)
+  const confirmRequest = shallowRef<ConfirmRequest | null>(null)
+  const contextMenu = shallowRef<ContextMenuState | null>(null)
+  const searchFocusRequest = ref(0)
+
+  const labelById = computed(() => new Map(labels.value.map((l) => [l.id, l])))
+  const tagById = computed(() => new Map(tags.value.map((t) => [t.id, t])))
+  const searching = computed(() => query.value.trim() !== '' || activeLabelIds.value.length > 0)
+
+  function unwrap<T>(result: IpcResult<T>): T | null {
+    if (result.ok) {
+      error.value = null
+      return result.data
+    }
+    error.value = result.error.message
+    return null
+  }
+
+  function applySnapshot(snapshot: LibrarySnapshot): void {
+    folders.value = snapshot.folders
+    labels.value = snapshot.labels
+    tags.value = snapshot.tags
+    items.value = snapshot.items
+    loaded.value = true
+  }
+
+  async function refresh(): Promise<void> {
+    const snapshot = unwrap(await window.api.library.snapshot())
+    if (snapshot) applySnapshot(snapshot)
+    if (searching.value) await runSearch()
+  }
+
+  let unsubscribe: (() => void) | null = null
+  async function init(): Promise<void> {
+    unsubscribe ??= window.api.library.onChanged(() => void refresh())
+    await refresh()
+  }
+
+  // ---- search ----------------------------------------------------------------
+
+  let searchSeq = 0
+  async function search(text: string, labelIds: string[] = [], limit = 100) {
+    const parsed = parseSearchQuery(text)
+    const result = await window.api.library.search({
+      text: parsed.text,
+      kinds: parsed.kinds,
+      labelNames: parsed.labelNames,
+      tagNames: parsed.tagNames,
+      favoritesOnly: parsed.favoritesOnly,
+      labelIds: [...labelIds],
+      limit
+    })
+    return unwrap(result) ?? []
+  }
+
+  async function runSearch(): Promise<void> {
+    if (!searching.value) {
+      results.value = null
+      return
+    }
+    const seq = ++searchSeq
+    const found = await search(query.value, activeLabelIds.value)
+    if (seq === searchSeq) results.value = found
+  }
+
+  let searchTimer: ReturnType<typeof setTimeout> | undefined
+  function setQuery(value: string): void {
+    query.value = value
+    clearTimeout(searchTimer)
+    searchTimer = setTimeout(() => void runSearch(), 120)
+  }
+
+  function toggleLabelFilter(id: string): void {
+    const list = activeLabelIds.value
+    activeLabelIds.value = list.includes(id) ? list.filter((x) => x !== id) : [...list, id]
+    void runSearch()
+  }
+
+  function clearSearch(): void {
+    query.value = ''
+    activeLabelIds.value = []
+    results.value = null
+  }
+
+  function focusSearch(): void {
+    searchFocusRequest.value++
+  }
+
+  // ---- tree ----------------------------------------------------------------
+
+  function childFolders(parentId: string | null): Folder[] {
+    return folders.value
+      .filter((f) => f.parentId === parentId)
+      .sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name))
+  }
+
+  function folderItems(folderId: string | null): ItemSummary[] {
+    return items.value
+      .filter((i) => i.folderId === folderId)
+      .sort(
+        (a, b) =>
+          Number(b.isFavorite) - Number(a.isFavorite) ||
+          a.sortOrder - b.sortOrder ||
+          a.title.localeCompare(b.title)
+      )
+  }
+
+  function toggleFolder(id: string, open?: boolean): void {
+    const next = new Set(expanded.value)
+    if (open ?? !next.has(id)) next.add(id)
+    else next.delete(id)
+    expanded.value = next
+    localStorage.setItem(EXPANDED_KEY, JSON.stringify([...next]))
+  }
+
+  function folderPath(id: string | null): string {
+    const names: string[] = []
+    let current = folders.value.find((f) => f.id === id)
+    while (current) {
+      names.unshift(current.name)
+      const parentId: string | null = current.parentId
+      current = folders.value.find((f) => f.id === parentId)
+    }
+    return names.join(' / ')
+  }
+
+  // ---- dialogs ---------------------------------------------------------------
+
+  function prompt(title: string, label: string, value = ''): Promise<string | null> {
+    return new Promise((resolve) => {
+      promptRequest.value = {
+        title,
+        label,
+        value,
+        resolve: (v) => {
+          promptRequest.value = null
+          resolve(v)
+        }
+      }
+    })
+  }
+
+  function confirm(
+    title: string,
+    message: string,
+    confirmLabel = 'Delete',
+    danger = true
+  ): Promise<boolean> {
+    return new Promise((resolve) => {
+      confirmRequest.value = {
+        title,
+        message,
+        confirmLabel,
+        danger,
+        resolve: (ok) => {
+          confirmRequest.value = null
+          resolve(ok)
+        }
+      }
+    })
+  }
+
+  function openMenu(x: number, y: number, entries: MenuEntry[]): void {
+    contextMenu.value = { x, y, entries }
+  }
+
+  function closeMenu(): void {
+    contextMenu.value = null
+  }
+
+  // ---- items -----------------------------------------------------------------
+
+  function newItem(partial: Partial<ItemDraft> = {}): void {
+    editor.value = {
+      kind: 'command',
+      folderId: null,
+      title: '',
+      body: '',
+      description: '',
+      language: null,
+      isFavorite: false,
+      labelIds: [],
+      tagNames: [],
+      ...partial
+    }
+  }
+
+  async function getItem(id: string): Promise<Item | null> {
+    return unwrap(await window.api.library.getItem(id))
+  }
+
+  async function editItem(id: string): Promise<void> {
+    const item = await getItem(id)
+    if (!item) return
+    const tagNames = item.tagIds
+      .map((tagId) => tagById.value.get(tagId)?.name)
+      .filter((n): n is string => !!n)
+    editor.value = {
+      id: item.id,
+      kind: item.kind,
+      folderId: item.folderId,
+      title: item.title,
+      body: item.body,
+      description: item.description,
+      language: item.language,
+      isFavorite: item.isFavorite,
+      labelIds: [...item.labelIds],
+      tagNames
+    }
+  }
+
+  async function duplicateItem(id: string): Promise<void> {
+    await editItem(id)
+    if (editor.value)
+      editor.value = { ...editor.value, id: undefined, title: `${editor.value.title} (copy)` }
+  }
+
+  async function saveItem(draft: ItemDraft): Promise<boolean> {
+    // Plain copy: Vue proxies can't cross the context bridge.
+    const input = JSON.parse(JSON.stringify(draft)) as ItemDraft
+    const saved = unwrap(
+      await window.api.library.saveItem({
+        ...input,
+        language: input.kind === 'script' ? input.language : null
+      })
+    )
+    if (!saved) return false
+    if (saved.folderId) revealFolder(saved.folderId)
+    await refresh()
+    return true
+  }
+
+  function revealFolder(folderId: string): void {
+    let current = folders.value.find((f) => f.id === folderId)
+    while (current) {
+      if (!expanded.value.has(current.id)) toggleFolder(current.id, true)
+      const parentId: string | null = current.parentId
+      current = folders.value.find((f) => f.id === parentId)
+    }
+  }
+
+  async function deleteItem(item: Pick<ItemSummary, 'id' | 'title'>): Promise<void> {
+    const ok = await confirm('Delete item', `Delete "${item.title}"? This can't be undone.`)
+    if (!ok) return
+    unwrap(await window.api.library.deleteItem(item.id))
+    await refresh()
+  }
+
+  async function moveItem(id: string, folderId: string | null): Promise<void> {
+    unwrap(await window.api.library.moveItem(id, folderId))
+    if (folderId) revealFolder(folderId)
+    await refresh()
+  }
+
+  async function setFavorite(id: string, value: boolean): Promise<void> {
+    unwrap(await window.api.library.setFavorite(id, value))
+    await refresh()
+  }
+
+  // ---- folders ---------------------------------------------------------------
+
+  async function newFolder(parentId: string | null = null): Promise<void> {
+    const name = await prompt('New folder', 'Folder name')
+    if (!name?.trim()) return
+    const folder = unwrap(await window.api.library.saveFolder({ name, parentId }))
+    if (parentId) toggleFolder(parentId, true)
+    if (folder) toggleFolder(folder.id, true)
+    await refresh()
+  }
+
+  async function renameFolder(folder: Folder): Promise<void> {
+    const name = await prompt('Rename folder', 'Folder name', folder.name)
+    if (!name?.trim() || name === folder.name) return
+    unwrap(await window.api.library.saveFolder({ id: folder.id, name, parentId: folder.parentId }))
+    await refresh()
+  }
+
+  async function moveFolder(folder: Folder, parentId: string | null): Promise<void> {
+    if (folder.parentId === parentId || folder.id === parentId) return
+    unwrap(await window.api.library.saveFolder({ id: folder.id, name: folder.name, parentId }))
+    await refresh()
+  }
+
+  async function deleteFolder(folder: Folder): Promise<void> {
+    const ok = await confirm(
+      'Delete folder',
+      `Delete "${folder.name}" with all its subfolders and items? This can't be undone.`
+    )
+    if (!ok) return
+    unwrap(await window.api.library.deleteFolder(folder.id))
+    await refresh()
+  }
+
+  // ---- labels and tags ---------------------------------------------------------
+
+  async function saveLabel(input: { id?: string; name: string; color: BadgeColor }) {
+    const label = unwrap(await window.api.library.saveLabel(input))
+    await refresh()
+    return label
+  }
+
+  async function deleteLabel(label: Label): Promise<void> {
+    const ok = await confirm(
+      'Delete label',
+      `Delete the label "${label.name}"? Items keep everything else.`
+    )
+    if (!ok) return
+    unwrap(await window.api.library.deleteLabel(label.id))
+    activeLabelIds.value = activeLabelIds.value.filter((id) => id !== label.id)
+    await refresh()
+  }
+
+  async function saveTag(input: { id: string; name?: string; color: BadgeColor }): Promise<void> {
+    unwrap(await window.api.library.saveTag(input))
+    await refresh()
+  }
+
+  async function deleteTag(tag: Tag): Promise<void> {
+    const ok = await confirm('Delete tag', `Remove the tag "${tag.name}" from every item?`)
+    if (!ok) return
+    unwrap(await window.api.library.deleteTag(tag.id))
+    await refresh()
+  }
+
+  // ---- running -----------------------------------------------------------------
+
+  function askPlaceholders(item: Item, placeholders: Placeholder[]) {
+    const remembered = loadJson<Record<string, Record<string, string>>>(PLACEHOLDER_KEY, {})
+    const last = remembered[item.id] ?? {}
+    const initial = Object.fromEntries(
+      placeholders.map((p) => [p.name, last[p.name] ?? p.defaultValue])
+    )
+    return new Promise<Record<string, string> | null>((resolve) => {
+      placeholderRequest.value = {
+        title: item.title,
+        placeholders,
+        initial,
+        body: item.body,
+        resolve: (values) => {
+          placeholderRequest.value = null
+          if (values) {
+            remembered[item.id] = values
+            localStorage.setItem(PLACEHOLDER_KEY, JSON.stringify(remembered))
+          }
+          resolve(values)
+        }
+      }
+    })
+  }
+
+  function isDangerous(item: Pick<ItemSummary, 'labelIds'>): boolean {
+    return item.labelIds.some(
+      (id) => labelById.value.get(id)?.name.toLowerCase() === DANGEROUS_LABEL
+    )
+  }
+
+  /**
+   * Sends a saved item to a terminal.
+   * auto: commands run in the focused tab, snippets are pasted without Enter, scripts
+   * run in a new tab of their language's shell.
+   */
+  async function runItem(id: string, mode: RunMode = 'auto'): Promise<void> {
+    const item = await getItem(id)
+    if (!item) return
+    const resolved: Exclude<RunMode, 'auto'> =
+      mode !== 'auto'
+        ? mode
+        : item.kind === 'snippet'
+          ? 'paste'
+          : item.kind === 'script'
+            ? 'newTab'
+            : 'run'
+
+    let text = item.body
+    const placeholders = findPlaceholders(text)
+    if (placeholders.length > 0) {
+      const values = await askPlaceholders(item, placeholders)
+      if (!values) return
+      text = fillPlaceholders(text, values)
+    }
+
+    if (resolved !== 'paste' && isDangerous(item)) {
+      const ok = await confirm(
+        'Run dangerous item?',
+        `"${item.title}" is labelled ${DANGEROUS_LABEL}.\n\n${text}`,
+        'Run',
+        true
+      )
+      if (!ok) return
+    }
+
+    const workspaces = useWorkspaceStore()
+    if (resolved === 'newTab') {
+      const profileId =
+        item.kind === 'script' &&
+        item.language &&
+        workspaces.profiles.some((p) => p.id === item.language)
+          ? item.language
+          : null
+      workspaces.newTab(undefined, profileId, text)
+    } else {
+      workspaces.sendToActive(text, resolved === 'run')
+    }
+    void window.api.library.markUsed(item.id)
+  }
+
+  async function copyItem(id: string): Promise<void> {
+    const item = await getItem(id)
+    if (item) await window.api.clipboard.writeText(item.body)
+  }
+
+  /** Ctrl+Shift+S: opens the editor with the terminal selection as the body. */
+  function saveSelection(): void {
+    const workspaces = useWorkspaceStore()
+    const selection = workspaces.currentSelection().trim()
+    const firstLine = selection.split(/\r?\n/)[0] ?? ''
+    newItem({
+      kind: selection.includes('\n') ? 'snippet' : 'command',
+      body: selection,
+      title: firstLine.slice(0, 60)
+    })
+  }
+
+  function itemMenu(item: ItemSummary, x: number, y: number): void {
+    openMenu(x, y, [
+      { label: 'Run in current tab', hint: 'Enter', action: () => void runItem(item.id, 'run') },
+      { label: 'Paste without running', action: () => void runItem(item.id, 'paste') },
+      { label: 'Run in new tab', action: () => void runItem(item.id, 'newTab') },
+      { label: 'Copy to clipboard', action: () => void copyItem(item.id) },
+      { separator: true, label: '' },
+      { label: 'Edit...', action: () => void editItem(item.id) },
+      { label: 'Duplicate', action: () => void duplicateItem(item.id) },
+      {
+        label: item.isFavorite ? 'Remove from favourites' : 'Add to favourites',
+        action: () => void setFavorite(item.id, !item.isFavorite)
+      },
+      {
+        label: 'Move to library root',
+        action: () => void moveItem(item.id, null)
+      },
+      { separator: true, label: '' },
+      { label: 'Delete', danger: true, action: () => void deleteItem(item) }
+    ])
+  }
+
+  function folderMenu(folder: Folder, x: number, y: number): void {
+    openMenu(x, y, [
+      { label: 'New item here...', action: () => newItem({ folderId: folder.id }) },
+      { label: 'New subfolder...', action: () => void newFolder(folder.id) },
+      { label: 'Rename...', action: () => void renameFolder(folder) },
+      { label: 'Move to library root', action: () => void moveFolder(folder, null) },
+      { separator: true, label: '' },
+      { label: 'Delete folder', danger: true, action: () => void deleteFolder(folder) }
+    ])
+  }
+
+  return {
+    // data
+    folders,
+    labels,
+    tags,
+    items,
+    loaded,
+    error,
+    labelById,
+    tagById,
+    // search
+    query,
+    activeLabelIds,
+    results,
+    searching,
+    searchFocusRequest,
+    setQuery,
+    search,
+    toggleLabelFilter,
+    clearSearch,
+    focusSearch,
+    // tree
+    expanded,
+    childFolders,
+    folderItems,
+    toggleFolder,
+    folderPath,
+    // dialogs
+    editor,
+    labelManagerOpen,
+    paletteOpen,
+    placeholderRequest,
+    promptRequest,
+    confirmRequest,
+    contextMenu,
+    openMenu,
+    closeMenu,
+    // actions
+    init,
+    refresh,
+    newItem,
+    editItem,
+    saveItem,
+    deleteItem,
+    moveItem,
+    setFavorite,
+    newFolder,
+    renameFolder,
+    moveFolder,
+    deleteFolder,
+    saveLabel,
+    deleteLabel,
+    saveTag,
+    deleteTag,
+    runItem,
+    copyItem,
+    saveSelection,
+    itemMenu,
+    folderMenu,
+    isDangerous
+  }
+})

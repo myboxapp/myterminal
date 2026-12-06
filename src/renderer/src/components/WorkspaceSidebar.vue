@@ -2,6 +2,7 @@
 import { nextTick, ref } from 'vue'
 import { allPanes, allTabs } from '@shared/layout'
 import { useWorkspaceStore, type Workspace } from '../stores/workspaces'
+import LibraryPanel from './library/LibraryPanel.vue'
 
 const store = useWorkspaceStore()
 const editingId = ref<string | null>(null)
@@ -118,11 +119,7 @@ function onDrop(index: number): void {
         </li>
       </ul>
     </section>
-    <section>
-      <h2 class="sidebar__heading">Library</h2>
-      <input class="sidebar__search" type="search" placeholder="Search (Ctrl+K)" disabled />
-      <p class="sidebar__empty">Saved commands, scripts and servers arrive in Phase 2.</p>
-    </section>
+    <LibraryPanel />
   </aside>
 </template>
 
@@ -275,18 +272,5 @@ function onDrop(index: number): void {
 .ws__close:hover {
   color: var(--text);
   background: var(--hover);
-}
-.sidebar__search {
-  width: 100%;
-  padding: 6px 10px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: transparent;
-  color: var(--text);
-}
-.sidebar__empty {
-  margin: 8px 4px 0;
-  font-size: 12px;
-  color: var(--text-muted);
 }
 </style>

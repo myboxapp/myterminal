@@ -21,6 +21,9 @@ export type ShortcutAction =
   | { type: 'paste' }
   | { type: 'focusPane'; direction: 'left' | 'right' | 'up' | 'down' }
   | { type: 'zoom'; delta: 1 | -1 | 0 }
+  | { type: 'palette' }
+  | { type: 'saveSelection' }
+  | { type: 'focusLibrary' }
 
 export interface KeyLike {
   key: string
@@ -44,7 +47,10 @@ export const SHORTCUT_HELP: { keys: string; label: string }[] = [
   { keys: 'Ctrl+Shift+B', label: 'Toggle sidebar' },
   { keys: 'Ctrl+Shift+F', label: 'Find in terminal' },
   { keys: 'Ctrl+Shift+C / Ctrl+Shift+V', label: 'Copy / paste' },
-  { keys: 'Ctrl+= / Ctrl+- / Ctrl+0', label: 'Zoom in / out / reset' }
+  { keys: 'Ctrl+= / Ctrl+- / Ctrl+0', label: 'Zoom in / out / reset' },
+  { keys: 'Ctrl+Shift+P', label: 'Command palette (search the library)' },
+  { keys: 'Ctrl+Shift+L', label: 'Search the library in the sidebar' },
+  { keys: 'Ctrl+Shift+S', label: 'Save selection (or a new item) to the library' }
 ]
 
 export function matchShortcut(e: KeyLike): ShortcutAction | null {
@@ -77,6 +83,12 @@ export function matchShortcut(e: KeyLike): ShortcutAction | null {
         return { type: 'copy' }
       case 'KeyV':
         return { type: 'paste' }
+      case 'KeyP':
+        return { type: 'palette' }
+      case 'KeyS':
+        return { type: 'saveSelection' }
+      case 'KeyL':
+        return { type: 'focusLibrary' }
     }
   }
 

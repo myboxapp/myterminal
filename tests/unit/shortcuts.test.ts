@@ -21,6 +21,14 @@ describe('matchShortcut', () => {
     })
   })
 
+  it('maps library shortcuts', () => {
+    const ctrlShift = (code: string) =>
+      matchShortcut(key({ key: code.slice(3), code, ctrlKey: true, shiftKey: true }))
+    expect(ctrlShift('KeyP')).toEqual({ type: 'palette' })
+    expect(ctrlShift('KeyS')).toEqual({ type: 'saveSelection' })
+    expect(ctrlShift('KeyL')).toEqual({ type: 'focusLibrary' })
+  })
+
   it('leaves plain Ctrl keys to the shell', () => {
     for (const code of ['KeyC', 'KeyD', 'KeyR', 'KeyW', 'KeyT', 'KeyL', 'KeyZ']) {
       const k = code.slice(3).toLowerCase()
