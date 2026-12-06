@@ -1,5 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs'
-import { delimiter, join } from 'node:path'
+import { posix } from 'node:path'
 import type { ShellProfile } from '@shared/ipc-contract'
 
 export interface ShellEnv {
@@ -24,10 +24,10 @@ const defaultEnv: ShellEnv = {
 
 function findOnPath(command: string, sys: ShellEnv): string | null {
   const pathVar = sys.env['PATH'] ?? sys.env['Path'] ?? ''
-  const sep = sys.platform === 'win32' ? ';' : delimiter
+  const sep = sys.platform === 'win32' ? ';' : ':'
   for (const dir of pathVar.split(sep)) {
     if (!dir) continue
-    const candidate = sys.platform === 'win32' ? `${dir}\\${command}` : join(dir, command)
+    const candidate = sys.platform === 'win32' ? `${dir}\\${command}` : posix.join(dir, command)
     if (sys.exists(candidate)) return candidate
   }
   return null
