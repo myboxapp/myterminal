@@ -14,14 +14,28 @@ export const IPC_CHANNELS = [
   'pty:kill',
   'clipboard:readText',
   'clipboard:writeText',
-  'shell:openExternal'
+  'shell:openExternal',
+  'library:snapshot',
+  'library:search',
+  'library:getItem',
+  'library:saveItem',
+  'library:deleteItem',
+  'library:moveItem',
+  'library:setFavorite',
+  'library:markUsed',
+  'library:saveFolder',
+  'library:deleteFolder',
+  'library:saveLabel',
+  'library:deleteLabel',
+  'library:saveTag',
+  'library:deleteTag'
 ] as const
 
 /** Fire-and-forget channels (renderer sends, main validates, no reply). */
 export const IPC_SEND_CHANNELS = ['pty:write', 'pty:resize'] as const
 
 /** Events pushed from main to the renderer. */
-export const IPC_EVENT_CHANNELS = ['pty:data', 'pty:exit'] as const
+export const IPC_EVENT_CHANNELS = ['pty:data', 'pty:exit', 'library:changed'] as const
 
 export type IpcChannelName = (typeof IPC_CHANNELS)[number]
 export type IpcSendChannelName = (typeof IPC_SEND_CHANNELS)[number]

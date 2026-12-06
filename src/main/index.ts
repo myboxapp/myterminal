@@ -1,8 +1,14 @@
 import { app, BrowserWindow, Menu } from 'electron'
 import { registerIpcHandlers } from './handlers'
 import { ptyManager } from './pty'
+import { closeLibrary, registerLibraryHandlers } from './library/service'
 import { hardenSession, hardenWebContents } from './security'
 import { createMainWindow } from './windows'
+
+// Tests run against a throwaway profile so they never touch a real library.
+if (process.env['MYTERMINAL_TEST'] === '1' && process.env['MYTERMINAL_USER_DATA']) {
+  app.setPath('userData', process.env['MYTERMINAL_USER_DATA'])
+}
 
 // One instance; a second launch focuses the existing window.
 if (!app.requestSingleInstanceLock()) {
@@ -25,6 +31,7 @@ if (!app.requestSingleInstanceLock()) {
     Menu.setApplicationMenu(null)
     hardenSession()
     registerIpcHandlers()
+    registerLibraryHandlers()
     createMainWindow()
 
     app.on('activate', () => {
@@ -32,7 +39,10 @@ if (!app.requestSingleInstanceLock()) {
     })
   })
 
-  app.on('will-quit', () => ptyManager.killAll())
+  app.on('will-quit', () => {
+    ptyManager.killAll()
+    closeLibrary()
+  })
 
   app.on('window-all-closed', () => {
     if (process.platform !== 'darwin') app.quit()

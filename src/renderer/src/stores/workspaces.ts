@@ -118,6 +118,12 @@ export const useWorkspaceStore = defineStore('workspaces', () => {
 
   window.api.pty.onData(({ sessionId, data }) => {
     registry.write(sessionId, data)
+    const input = pendingInput.get(sessionId)
+    if (input !== undefined) {
+      pendingInput.delete(sessionId)
+      // Give the shell a moment to finish drawing its prompt and enable line editing.
+      setTimeout(() => sendToSession(sessionId, input, true), 250)
+    }
     if (!isVisible(sessionId)) {
       updateTab(sessionId, (tab) => ({ ...tab, unread: Math.min(tab.unread + 1, 999) }))
     }
@@ -157,6 +163,9 @@ export const useWorkspaceStore = defineStore('workspaces', () => {
     return profiles.value.find((p) => p.isDefault) ?? profiles.value[0]
   }
 
+  /** Input to send once a new session's shell has printed its first output (its prompt). */
+  const pendingInput = new Map<string, string>()
+
   async function startSession(tab: TabState): Promise<void> {
     const handle = registry.create(tab.sessionId)
     const result = await window.api.pty.create({
@@ -193,11 +202,12 @@ export const useWorkspaceStore = defineStore('workspaces', () => {
     void startSession({ ...tab, status: 'starting' })
   }
 
-  function newTab(paneId?: string, profileId?: string | null): void {
+  function newTab(paneId?: string, profileId?: string | null, initialInput?: string): void {
     const ws = activeWorkspace.value
     if (!ws) return
     const targetId = paneId ?? ws.focusedPaneId
     const tab = makeTab(profileId ?? null)
+    if (initialInput !== undefined) pendingInput.set(tab.sessionId, initialInput)
     ws.root = updatePane(ws.root, targetId, (p) => ({
       ...p,
       tabs: [...p.tabs, tab],
@@ -385,6 +395,36 @@ export const useWorkspaceStore = defineStore('workspaces', () => {
     list.splice(Math.min(toIndex, list.length), 0, moved as Workspace)
   }
 
+  // ---- sending saved commands ------------------------------------------------
+
+  /**
+   * Pastes text into a session (bracketed paste when the shell supports it) and
+   * optionally presses Enter. Returns false when there is no live session.
+   */
+  function sendToSession(sessionId: string, text: string, execute: boolean): boolean {
+    const handle = registry.get(sessionId)
+    const tab = tabBySession(sessionId)
+    if (!handle || tab?.status !== 'running') return false
+    handle.term.paste(text.replace(/\r?\n$/, ''))
+    if (execute) window.api.pty.write(sessionId, '\r')
+    registry.focus(sessionId)
+    return true
+  }
+
+  /** Sends text to the focused tab, opening a new tab when there is no live one. */
+  function sendToActive(text: string, execute: boolean): void {
+    const tab = activeTab.value
+    if (tab && sendToSession(tab.sessionId, text, execute)) return
+    if (execute) newTab(undefined, null, text)
+    else newTab(undefined, null)
+  }
+
+  function currentSelection(): string {
+    const sessionId = activeTab.value?.sessionId
+    const term = sessionId ? registry.get(sessionId)?.term : undefined
+    return term?.hasSelection() ? term.getSelection() : ''
+  }
+
   // ---- keyboard handled inside a terminal -----------------------------------
 
   function handleTerminalKey(sessionId: string, event: KeyboardEvent): boolean {
@@ -482,6 +522,8 @@ export const useWorkspaceStore = defineStore('workspaces', () => {
     closeWorkspace,
     moveWorkspace,
     setTheme,
-    zoom
+    zoom,
+    sendToActive,
+    currentSelection
   }
 })

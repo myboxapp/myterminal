@@ -11,6 +11,7 @@ import {
   type IpcResult,
   type IpcSendChannel
 } from '@shared/ipc-contract'
+import { UserFacingError } from './errors'
 
 type Handler<C extends IpcChannel> = (
   request: IpcRequest<C>,
@@ -41,6 +42,9 @@ export async function runHandler<C extends IpcChannel>(
   try {
     result = await handler(parsedRequest.data as IpcRequest<C>, event)
   } catch (error) {
+    if (error instanceof UserFacingError) {
+      return { ok: false, error: { code: 'REJECTED', message: error.message } }
+    }
     console.error(`[ipc] handler for ${channel} failed`, error)
     return { ok: false, error: { code: 'HANDLER_FAILED', message: `${channel} failed` } }
   }

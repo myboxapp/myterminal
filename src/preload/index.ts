@@ -78,6 +78,24 @@ const api = {
   },
   links: {
     open: (url: string) => invoke('shell:openExternal', { url })
+  },
+  library: {
+    snapshot: () => invoke('library:snapshot', undefined),
+    search: (request: IpcRequest<'library:search'>) => invoke('library:search', request),
+    getItem: (id: string) => invoke('library:getItem', { id }),
+    saveItem: (input: IpcRequest<'library:saveItem'>) => invoke('library:saveItem', input),
+    deleteItem: (id: string) => invoke('library:deleteItem', { id }),
+    moveItem: (id: string, folderId: string | null) =>
+      invoke('library:moveItem', { id, folderId }),
+    setFavorite: (id: string, value: boolean) => invoke('library:setFavorite', { id, value }),
+    markUsed: (id: string) => invoke('library:markUsed', { id }),
+    saveFolder: (input: IpcRequest<'library:saveFolder'>) => invoke('library:saveFolder', input),
+    deleteFolder: (id: string) => invoke('library:deleteFolder', { id }),
+    saveLabel: (input: IpcRequest<'library:saveLabel'>) => invoke('library:saveLabel', input),
+    deleteLabel: (id: string) => invoke('library:deleteLabel', { id }),
+    saveTag: (input: IpcRequest<'library:saveTag'>) => invoke('library:saveTag', input),
+    deleteTag: (id: string) => invoke('library:deleteTag', { id }),
+    onChanged: (listener: Listener<'library:changed'>) => subscribe('library:changed', listener)
   }
 } as const
 

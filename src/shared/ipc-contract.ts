@@ -1,5 +1,19 @@
 import { z } from 'zod'
 import type { IpcChannelName, IpcEventChannelName, IpcSendChannelName } from './ipc-channels'
+import {
+  folderInputSchema,
+  folderSchema,
+  idSchema,
+  itemInputSchema,
+  itemSchema,
+  itemSummarySchema,
+  labelInputSchema,
+  labelSchema,
+  searchRequestSchema,
+  snapshotSchema,
+  tagInputSchema,
+  tagSchema
+} from './library'
 
 /**
  * Single source of truth for everything that crosses the process boundary.
@@ -82,6 +96,41 @@ export const ipcContract = {
   'shell:openExternal': {
     request: z.object({ url: z.url({ protocol: /^https?$/ }).max(8_192) }),
     response: z.object({ opened: z.boolean() })
+  },
+  'library:snapshot': { request: z.undefined(), response: snapshotSchema },
+  'library:search': { request: searchRequestSchema, response: z.array(itemSummarySchema) },
+  'library:getItem': { request: z.object({ id: idSchema }), response: itemSchema.nullable() },
+  'library:saveItem': { request: itemInputSchema, response: itemSchema },
+  'library:deleteItem': {
+    request: z.object({ id: idSchema }),
+    response: z.object({ deleted: z.boolean() })
+  },
+  'library:moveItem': {
+    request: z.object({ id: idSchema, folderId: idSchema.nullable() }),
+    response: z.object({ moved: z.boolean() })
+  },
+  'library:setFavorite': {
+    request: z.object({ id: idSchema, value: z.boolean() }),
+    response: z.object({ updated: z.boolean() })
+  },
+  'library:markUsed': {
+    request: z.object({ id: idSchema }),
+    response: z.object({ updated: z.boolean() })
+  },
+  'library:saveFolder': { request: folderInputSchema, response: folderSchema },
+  'library:deleteFolder': {
+    request: z.object({ id: idSchema }),
+    response: z.object({ deleted: z.boolean() })
+  },
+  'library:saveLabel': { request: labelInputSchema, response: labelSchema },
+  'library:deleteLabel': {
+    request: z.object({ id: idSchema }),
+    response: z.object({ deleted: z.boolean() })
+  },
+  'library:saveTag': { request: tagInputSchema, response: tagSchema },
+  'library:deleteTag': {
+    request: z.object({ id: idSchema }),
+    response: z.object({ deleted: z.boolean() })
   }
 } as const satisfies Record<IpcChannelName, { request: z.ZodType; response: z.ZodType }>
 
@@ -97,7 +146,8 @@ export const ipcEventContract = {
     sessionId,
     exitCode: z.number().int(),
     signal: z.number().int().optional()
-  })
+  }),
+  'library:changed': z.object({ at: z.number().int() })
 } as const satisfies Record<IpcEventChannelName, z.ZodType>
 
 export type IpcContract = typeof ipcContract
@@ -121,7 +171,13 @@ export function isIpcChannel(value: unknown): value is IpcChannel {
 
 /** Error shape returned to the renderer; never carries stack traces. */
 export const ipcErrorSchema = z.object({
-  code: z.enum(['INVALID_REQUEST', 'INVALID_RESPONSE', 'UNKNOWN_CHANNEL', 'HANDLER_FAILED']),
+  code: z.enum([
+    'INVALID_REQUEST',
+    'INVALID_RESPONSE',
+    'UNKNOWN_CHANNEL',
+    'HANDLER_FAILED',
+    'REJECTED'
+  ]),
   message: z.string()
 })
 export type IpcError = z.infer<typeof ipcErrorSchema>
