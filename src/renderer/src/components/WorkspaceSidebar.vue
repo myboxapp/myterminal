@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { Plus, X } from '@lucide/vue'
 import { nextTick, ref } from 'vue'
 import { allPanes, allTabs } from '@shared/layout'
 import { useWorkspaceStore, type Workspace } from '../stores/workspaces'
@@ -64,7 +65,7 @@ function onDrop(index: number): void {
           data-testid="new-workspace"
           @click="store.newWorkspace()"
         >
-          +
+          <Plus :size="16" />
         </button>
       </header>
       <ul class="sidebar__list">
@@ -114,7 +115,7 @@ function onDrop(index: number): void {
             title="Close workspace"
             @click.stop="store.closeWorkspace(ws.id)"
           >
-            &times;
+            <X :size="12" />
           </button>
         </li>
       </ul>

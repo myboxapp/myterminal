@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { X } from '@lucide/vue'
 import { watch } from 'vue'
 import { useRemoteStore } from '../../stores/remote'
 import { useWorkspaceStore } from '../../stores/workspaces'
@@ -42,7 +43,7 @@ watch(
         </button>
       </div>
       <button class="mt-icon-btn" title="Close (Ctrl+Shift+U)" @click="remote.togglePanel()">
-        ✕
+        <X :size="14" />
       </button>
     </header>
     <p v-if="remote.activeSession" class="where">{{ workspaces.activeTab?.title }}</p>

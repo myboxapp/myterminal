@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ChevronDown, ChevronUp, X } from '@lucide/vue'
 import { nextTick, onMounted, ref } from 'vue'
 import { useWorkspaceStore } from '../stores/workspaces'
 
@@ -76,9 +77,13 @@ onMounted(() => nextTick(() => input.value?.focus()))
     >
       .*
     </button>
-    <button class="find__btn" title="Previous (Shift+Enter)" @click="find(true)">&uarr;</button>
-    <button class="find__btn" title="Next (Enter)" @click="find()">&darr;</button>
-    <button class="find__btn" title="Close (Esc)" @click="close">&times;</button>
+    <button class="find__btn" title="Previous (Shift+Enter)" @click="find(true)">
+      <ChevronUp :size="14" />
+    </button>
+    <button class="find__btn" title="Next (Enter)" @click="find()">
+      <ChevronDown :size="14" />
+    </button>
+    <button class="find__btn" title="Close (Esc)" @click="close"><X :size="14" /></button>
   </div>
 </template>
 

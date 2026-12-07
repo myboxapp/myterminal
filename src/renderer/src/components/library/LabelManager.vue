@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { Trash2, X } from '@lucide/vue'
 import { ref } from 'vue'
 import { BADGE_COLORS, type BadgeColor, type Label, type Tag } from '@shared/library'
 import { useLibraryStore } from '../../stores/library'
@@ -41,7 +42,7 @@ function close(): void {
     >
       <header class="head">
         <h2>Labels and tags</h2>
-        <button class="mt-icon-btn" title="Close" @click="close">&times;</button>
+        <button class="mt-icon-btn" title="Close" @click="close"><X :size="16" /></button>
       </header>
       <p class="intro">
         Labels mark what an item touches (prod, staging, dangerous...). Items labelled
@@ -73,7 +74,7 @@ function close(): void {
             <option v-for="c in BADGE_COLORS" :key="c" :value="c">{{ c }}</option>
           </select>
           <button class="mt-icon-btn" title="Delete label" @click="library.deleteLabel(label)">
-            &times;
+            <Trash2 :size="13" />
           </button>
         </li>
       </ul>
@@ -120,7 +121,7 @@ function close(): void {
             <option v-for="c in BADGE_COLORS" :key="c" :value="c">{{ c }}</option>
           </select>
           <button class="mt-icon-btn" title="Delete tag" @click="library.deleteTag(tag)">
-            &times;
+            <Trash2 :size="13" />
           </button>
         </li>
       </ul>

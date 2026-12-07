@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ChevronRight } from '@lucide/vue'
 import { computed, ref } from 'vue'
 import type { Folder } from '@shared/library'
 import { useLibraryStore } from '../../stores/library'
@@ -48,7 +49,9 @@ function onDrop(event: DragEvent): void {
       @dragleave="dropping = false"
       @drop.prevent.stop="onDrop"
     >
-      <span class="folder__chevron" :class="{ 'folder__chevron--open': open }">&#9656;</span>
+      <span class="folder__chevron" :class="{ 'folder__chevron--open': open }"
+        ><ChevronRight :size="12"
+      /></span>
       <span class="folder__name">{{ folder.name }}</span>
       <span class="folder__count">{{ count || '' }}</span>
     </div>

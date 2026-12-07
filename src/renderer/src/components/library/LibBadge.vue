@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { X } from '@lucide/vue'
 import type { BadgeColor } from '@shared/library'
 
 defineProps<{
@@ -26,7 +27,7 @@ const emit = defineEmits<{ remove: [] }>()
       :title="`Remove ${name}`"
       @click.stop="emit('remove')"
     >
-      &times;
+      <X :size="10" />
     </button>
   </span>
 </template>
