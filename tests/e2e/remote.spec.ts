@@ -127,7 +127,10 @@ test('browses, uploads, downloads and deletes files over SFTP', async () => {
     mkdirSync(downloads)
     await stubOpenDialog([downloads])
     await entry('hello.txt').click()
+    await expect(entry('hello.txt')).toHaveClass(/row--selected/)
     await page.getByTestId('sftp-download').click()
+    await expect(page.getByTestId('sftp-error')).toHaveCount(0)
+    await expect(page.getByTestId('remote-panel')).toContainText(`Downloading to ${downloads}`)
     await expect(
       page.locator('[data-testid="sftp-transfer"][data-transfer-name="hello.txt"]')
     ).toHaveAttribute('data-state', 'done')

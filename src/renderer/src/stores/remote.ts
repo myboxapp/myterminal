@@ -148,10 +148,13 @@ export const useRemoteStore = defineStore('remote', () => {
       return false
     }
     state.error = null
+    // Keep the selection across a refresh of the same folder.
+    const sameFolder = state.path === result.data.path
+    const kept = sameFolder ? state.selected : new Set<string>()
     state.path = result.data.path
     state.pathDraft = result.data.path
     state.entries = result.data.entries
-    state.selected = new Set()
+    state.selected = new Set(result.data.entries.map((e) => e.path).filter((p) => kept.has(p)))
     return true
   }
 
