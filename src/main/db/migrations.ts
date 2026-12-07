@@ -171,7 +171,8 @@ const migrations: Migration[] = [
 
 export const LATEST_VERSION = migrations.at(-1)?.version ?? 0
 
-export function migrate(db: Database.Database): void {
+/** Brings the schema up to `target` (the latest version unless a test asks for less). */
+export function migrate(db: Database.Database, target = LATEST_VERSION): void {
   const current = db.pragma('user_version', { simple: true }) as number
   if (current > LATEST_VERSION) {
     throw new Error(
@@ -179,7 +180,7 @@ export function migrate(db: Database.Database): void {
     )
   }
   for (const migration of migrations) {
-    if (migration.version <= current) continue
+    if (migration.version <= current || migration.version > target) continue
     // PRAGMA foreign_keys is a no-op inside a transaction, so toggle it outside.
     const restoreForeignKeys =
       migration.foreignKeysOff && db.pragma('foreign_keys', { simple: true })

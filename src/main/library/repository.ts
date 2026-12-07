@@ -576,6 +576,7 @@ export class LibraryRepository {
     const summaries = new Map(this.summaries(itemRows).map((s) => [s.id, s]))
     const usedLabels = new Set<string>()
     const usedTags = new Set<string>()
+    const exportedIds = new Set(itemRows.map((r) => r.id))
 
     const items = itemRows.map((row) => {
       const summary = summaries.get(row.id) as ItemSummary
@@ -593,7 +594,8 @@ export class LibraryRepository {
         labels: summary.labelIds.map((id) => labelNames.get(id)?.name).filter((n) => !!n),
         tags: summary.tagIds.map((id) => tagNames.get(id)?.name).filter((n) => !!n),
         createdAt: row.created_at,
-        updatedAt: row.updated_at
+        updatedAt: row.updated_at,
+        ...(row.kind === 'server' ? { server: this.exportServer(row.id, exportedIds) } : {})
       }
     }) as LibraryFile['items']
 
@@ -704,6 +706,8 @@ export class LibraryRepository {
       }
 
       // Items.
+      const idMap = new Map<string, string>()
+      const pendingJumps: [string, string | null][] = []
       for (const item of file.items) {
         const folderId = item.folderId ? (folderMap.get(item.folderId) ?? root) : root
         const itemLabelIds = item.labels
@@ -738,11 +742,16 @@ export class LibraryRepository {
                   existing.id
                 )
               this.setLabelsAndTags(existing.id, itemLabelIds, item.tags, tagColors)
+              if (item.kind === 'server' && item.server) {
+                this.writeServerRow(existing.id, { ...item.server, jumpServerId: null })
+                pendingJumps.push([existing.id, item.server.jumpServerId])
+              }
               this.reindex(existing.id)
               summary.itemsUpdated++
             } else {
               summary.itemsSkipped++
             }
+            idMap.set(item.id, existing.id)
             continue
           }
         }
@@ -767,8 +776,27 @@ export class LibraryRepository {
             item.updatedAt
           )
         this.setLabelsAndTags(id, itemLabelIds, item.tags, tagColors)
+        if (item.kind === 'server' && item.server) {
+          this.writeServerRow(id, { ...item.server, jumpServerId: null })
+          pendingJumps.push([id, item.server.jumpServerId])
+        }
+        idMap.set(item.id, id)
         this.reindex(id)
         summary.itemsAdded++
+      }
+
+      // Jump hosts point at servers of the same file; map them to their new IDs.
+      for (const [serverId, jumpFileId] of pendingJumps) {
+        const jumpId = jumpFileId ? idMap.get(jumpFileId) : undefined
+        if (!jumpId) continue
+        try {
+          this.checkJumpChain(serverId, jumpId)
+        } catch {
+          continue
+        }
+        this.db
+          .prepare('UPDATE servers SET jump_server_id = ? WHERE item_id = ?')
+          .run(jumpId, serverId)
       }
 
       this.pruneUnusedTags()
@@ -795,6 +823,12 @@ export class LibraryRepository {
       (row.is_favorite === 1) !== item.isFavorite
     ) {
       return true
+    }
+    if (row.kind === 'server' && item.server) {
+      const current = this.serverRow(row.id)
+      const a = current ? { ...serverSettings(current), jumpServerId: null } : null
+      const b = { ...item.server, jumpServerId: null }
+      if (JSON.stringify(a) !== JSON.stringify(b)) return true
     }
     const names = (sql: string) =>
       (this.db.prepare(sql).all(row.id) as { name: string }[])
@@ -935,6 +969,14 @@ export class LibraryRepository {
       this.reindex(id)
     })()
     return this.getServer(id) as Server
+  }
+
+  private exportServer(id: string, exported: Set<string>): ServerSettings | undefined {
+    const row = this.serverRow(id)
+    if (!row) return undefined
+    const settings = serverSettings(row)
+    if (settings.jumpServerId && !exported.has(settings.jumpServerId)) settings.jumpServerId = null
+    return settings
   }
 
   private serverRow(id: string): ServerRow | undefined {

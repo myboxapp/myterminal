@@ -57,7 +57,16 @@ test('keeps the renderer locked down', async () => {
   const apiKeys = await page.evaluate(() =>
     Object.keys((window as unknown as AppWindow).api).sort()
   )
-  expect(apiKeys).toEqual(['app', 'clipboard', 'library', 'links', 'pty', 'shells', 'ssh', 'window'])
+  expect(apiKeys).toEqual([
+    'app',
+    'clipboard',
+    'library',
+    'links',
+    'pty',
+    'shells',
+    'ssh',
+    'window'
+  ])
 
   const pong = await page.evaluate(() => (window as unknown as AppWindow).api.app.ping('e2e'))
   expect(pong).toMatchObject({ ok: true, data: { reply: 'pong: e2e' } })
