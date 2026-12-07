@@ -10,11 +10,14 @@ import LayoutNodeView from './components/LayoutNodeView.vue'
 import StatusBar from './components/StatusBar.vue'
 import ShortcutHelp from './components/ShortcutHelp.vue'
 import LibraryDialogs from './components/library/LibraryDialogs.vue'
+import RemotePanel from './components/remote/RemotePanel.vue'
+import { useRemoteStore } from './stores/remote'
 
 const app = useAppStore()
 const store = useWorkspaceStore()
 const library = useLibraryStore()
 const ssh = useSshStore()
+const remote = useRemoteStore()
 
 const dialogOpen = computed(
   () =>
@@ -88,6 +91,8 @@ function run(action: ShortcutAction): void {
     case 'quickConnect':
       ssh.quickConnectOpen = !ssh.quickConnectOpen
       return
+    case 'toggleRemotePanel':
+      return remote.togglePanel()
   }
 }
 
@@ -110,6 +115,7 @@ onMounted(async () => {
   await store.init()
   await library.init()
   await ssh.init()
+  remote.init()
   if (app.info?.testMode) {
     ;(window as unknown as { __myterminal: unknown }).__myterminal = {
       activeBufferText: () =>
@@ -122,7 +128,10 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown, true))
 </script>
 
 <template>
-  <div class="shell" :class="{ 'shell--no-sidebar': !app.sidebarVisible }">
+  <div
+    class="shell"
+    :class="{ 'shell--no-sidebar': !app.sidebarVisible, 'shell--panel': remote.panelOpen }"
+  >
     <WorkspaceSidebar v-if="app.sidebarVisible" class="shell__sidebar" />
     <main class="shell__main">
       <div
@@ -139,6 +148,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown, true))
         />
       </div>
     </main>
+    <RemotePanel v-if="remote.panelOpen" class="shell__panel" />
     <StatusBar class="shell__status" @help="showHelp = true" />
     <ShortcutHelp v-if="showHelp" @close="showHelp = false" />
     <LibraryDialogs />
@@ -160,6 +170,21 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown, true))
   grid-template-areas:
     'main'
     'status';
+}
+.shell--panel {
+  grid-template-columns: var(--sidebar-width) 1fr var(--panel-width);
+  grid-template-areas:
+    'sidebar main panel'
+    'status status status';
+}
+.shell--panel.shell--no-sidebar {
+  grid-template-columns: 1fr var(--panel-width);
+  grid-template-areas:
+    'main panel'
+    'status status';
+}
+.shell__panel {
+  grid-area: panel;
 }
 .shell__sidebar {
   grid-area: sidebar;

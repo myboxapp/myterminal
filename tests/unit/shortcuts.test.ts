@@ -27,6 +27,7 @@ describe('matchShortcut', () => {
     expect(ctrlShift('KeyP')).toEqual({ type: 'palette' })
     expect(ctrlShift('KeyS')).toEqual({ type: 'saveSelection' })
     expect(ctrlShift('KeyL')).toEqual({ type: 'focusLibrary' })
+    expect(ctrlShift('KeyU')).toEqual({ type: 'toggleRemotePanel' })
   })
 
   it('leaves plain Ctrl keys to the shell', () => {

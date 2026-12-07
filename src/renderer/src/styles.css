@@ -13,6 +13,7 @@
   --warn: #f2b84b;
   --danger: #f2555a;
   --sidebar-width: 264px;
+  --panel-width: 340px;
   --statusbar-height: 28px;
   --font-ui: 'Segoe UI', system-ui, -apple-system, 'Ubuntu', sans-serif;
   --font-mono: 'Cascadia Mono', 'Consolas', 'DejaVu Sans Mono', ui-monospace, monospace;

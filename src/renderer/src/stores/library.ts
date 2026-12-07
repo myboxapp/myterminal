@@ -742,6 +742,8 @@ export const useLibraryStore = defineStore('library', () => {
     notice,
     openMenu,
     closeMenu,
+    prompt,
+    confirm,
     // actions
     init,
     refresh,

@@ -2,9 +2,11 @@
 import { computed } from 'vue'
 import { useAppStore } from '../stores/app'
 import { useWorkspaceStore } from '../stores/workspaces'
+import { useRemoteStore } from '../stores/remote'
 
 const app = useAppStore()
 const store = useWorkspaceStore()
+const remote = useRemoteStore()
 const emit = defineEmits<{ help: [] }>()
 
 const left = computed(() => {
@@ -21,6 +23,15 @@ const left = computed(() => {
   <footer class="status" data-testid="status-bar">
     <span data-testid="status-left">{{ left }}</span>
     <span class="status__right">
+      <button
+        class="status__btn"
+        :class="{ 'status__btn--on': remote.panelOpen }"
+        title="Files (SFTP) and tunnels of the SSH tab (Ctrl+Shift+U)"
+        data-testid="remote-panel-toggle"
+        @click="remote.togglePanel()"
+      >
+        Files &amp; tunnels
+      </button>
       <button class="status__btn" title="Keyboard shortcuts" @click="emit('help')">
         Shortcuts
       </button>
@@ -68,5 +79,8 @@ const left = computed(() => {
 .status__btn:hover {
   background: var(--hover);
   color: var(--text);
+}
+.status__btn--on {
+  color: var(--accent);
 }
 </style>

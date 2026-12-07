@@ -29,7 +29,7 @@ onMounted(() => input.value?.select())
           ref="input"
           v-model="value"
           class="mt-input"
-          maxlength="64"
+          maxlength="255"
           data-testid="prompt-input"
         />
       </label>

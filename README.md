@@ -4,7 +4,7 @@ A desktop terminal for Windows and Linux with workspaces, split panes, SSH, SFTP
 
 ![MyTerminal with split panes and workspaces](docs/screenshot.png)
 
-> **Status:** Phase 4 (SSH). Workspaces, split panes, per-pane tabs, local shells, the saved-command library, import/export and SSH work. SFTP and port forwarding arrive in Phase 5.
+> **Status:** Phase 5 (SFTP and port forwarding). Workspaces, split panes, per-pane tabs, local shells, the saved-command library, import/export, SSH, SFTP and port forwarding work. The master password and the Windows release arrive in Phase 6.
 
 ## Library
 
@@ -44,7 +44,14 @@ Save servers in the library next to your commands, or connect to one right away.
 - **Keep-alive** every 15 seconds. When a connection drops, press Enter in the tab to reconnect. Splitting an SSH tab opens another session to the same server.
 - **Import** servers from `~/.ssh/config` (⋯ menu): `HostName`, `User`, `Port`, `IdentityFile` and `ProxyJump` are read.
 - **Run on servers:** right-click a command or a bash/sh/zsh script and choose **Run on servers...**. Each server runs it in its own tab of a new workspace and shows the exit code; press Enter afterwards for a shell there.
-- Servers travel in `.mytermlib` exports with their settings, never with passwords.
+- Servers travel in `.mytermlib` exports with their settings and saved port forwards, never with passwords.
+
+## Files and tunnels
+
+Press **Ctrl+Shift+U** (or **Files & tunnels** in the status bar) to open the side panel for the active SSH tab. It uses that tab's connection, so there is no second sign-in, and it stops when the tab disconnects.
+
+- **Files (SFTP):** browse the server starting in your home folder, type a path, or right-click a folder and choose **cd here in the terminal**. Upload files or whole folders with the buttons or by dropping them from your file manager onto the list or onto a folder. Download files and folders (double-click a file, or select several), create folders, rename (F2), change permissions, copy a path, and delete (Del). Transfers show progress and can be cancelled; a cancelled transfer removes its partial file, and downloads never overwrite a local file (they get a ` (1)` suffix).
+- **Tunnels:** local (`-L`), remote (`-R`) and dynamic SOCKS5 (`-D`) forwards. Fill in the form or paste an ssh option such as `-L 5433:db.internal:5432`. Forwards are saved with the server and can start whenever it connects; quick-connect sessions get temporary forwards. Each forward shows its state, the port it bound and how many connections are open. Binding to anything but localhost shows a warning.
 
 ## Keyboard shortcuts
 
@@ -65,6 +72,7 @@ Save servers in the library next to your commands, or connect to one right away.
 | Ctrl+Shift+L                | Search the library in the sidebar                                      |
 | Ctrl+Shift+S                | Save the terminal selection (or a new item) to the library             |
 | Ctrl+Shift+R                | Connect to a server (SSH quick connect)                                |
+| Ctrl+Shift+U                | Files and tunnels panel for the SSH tab                                |
 
 Plain Ctrl+letter keys always go to the shell. Right-click copies the selection or pastes. Ctrl+click opens a link. Drag tabs to reorder them or move them to another pane, and drag workspaces to reorder them. Double-click a workspace to rename it.
 
@@ -108,7 +116,7 @@ On Linux without a display, run the e2e test with `xvfb-run npm run test:e2e`.
 
 ## Architecture
 
-- `src/main`: Electron main process. Owns windows, IPC handlers, shells (node-pty), SSH sessions (ssh2, in `src/main/ssh`) and the library database (better-sqlite3-multiple-ciphers with FTS5).
+- `src/main`: Electron main process. Owns windows, IPC handlers, shells (node-pty), SSH sessions, SFTP and tunnels (ssh2, in `src/main/ssh`) and the library database (better-sqlite3-multiple-ciphers with FTS5).
 - `src/preload`: a small typed bridge exposed to the UI as `window.api`.
 - `src/renderer`: the Vue 3 UI. It has no Node.js access.
 - `src/shared`: types and the IPC contract shared by all three.
