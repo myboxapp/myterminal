@@ -28,10 +28,11 @@ describe('matchShortcut', () => {
     expect(ctrlShift('KeyS')).toEqual({ type: 'saveSelection' })
     expect(ctrlShift('KeyL')).toEqual({ type: 'focusLibrary' })
     expect(ctrlShift('KeyU')).toEqual({ type: 'toggleRemotePanel' })
+    expect(ctrlShift('KeyK')).toEqual({ type: 'lock' })
   })
 
   it('leaves plain Ctrl keys to the shell', () => {
-    for (const code of ['KeyC', 'KeyD', 'KeyR', 'KeyW', 'KeyT', 'KeyL', 'KeyZ']) {
+    for (const code of ['KeyC', 'KeyD', 'KeyK', 'KeyR', 'KeyW', 'KeyT', 'KeyL', 'KeyZ']) {
       const k = code.slice(3).toLowerCase()
       expect(matchShortcut(key({ key: k, code, ctrlKey: true }))).toBeNull()
     }

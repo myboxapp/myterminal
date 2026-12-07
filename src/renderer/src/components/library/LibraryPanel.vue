@@ -2,12 +2,17 @@
 import { computed, nextTick, ref, watch } from 'vue'
 import { useLibraryStore } from '../../stores/library'
 import { useSshStore } from '../../stores/ssh'
+import { useSecurityStore } from '../../stores/security'
 import FolderNode from './FolderNode.vue'
 import ItemRow from './ItemRow.vue'
 import LibBadge from './LibBadge.vue'
 
 const library = useLibraryStore()
 const ssh = useSshStore()
+const security = useSecurityStore()
+const showNudge = computed(
+  () => security.status?.state === 'none' && !security.nudgeDismissed && library.items.length > 0
+)
 const searchInput = ref<HTMLInputElement | null>(null)
 const rootDrop = ref(false)
 
@@ -118,6 +123,21 @@ function onListKey(event: KeyboardEvent): void {
         </button>
       </span>
     </header>
+
+    <div v-if="showNudge" class="library__nudge" data-testid="security-nudge">
+      <span>Your library isn't encrypted.</span>
+      <button class="library__nudge-btn" @click="security.dialogOpen = true">
+        Set a master password
+      </button>
+      <button
+        class="mt-icon-btn"
+        title="Dismiss"
+        aria-label="Dismiss"
+        @click="security.dismissNudge()"
+      >
+        &#10005;
+      </button>
+    </div>
 
     <input
       ref="searchInput"
@@ -250,6 +270,28 @@ function onListKey(event: KeyboardEvent): void {
   background: color-mix(in srgb, var(--ok) 15%, transparent);
   color: var(--text);
   font-size: 12px;
+}
+.library__nudge {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 10px 6px;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.library__nudge span {
+  flex: 1;
+}
+.library__nudge-btn {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  cursor: pointer;
 }
 .library__empty {
   padding: 4px;

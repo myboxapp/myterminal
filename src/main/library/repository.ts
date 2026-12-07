@@ -113,9 +113,9 @@ function serverSettings(row: ServerRow): ServerSettings {
 }
 
 /**
- * A password or passphrase as stored: encrypted outside the repository (today
- * with Electron's safeStorage: DPAPI on Windows, the Secret Service keyring on
- * Linux; later with the master password). `scheme` names who can decrypt it.
+ * A password or passphrase as stored, encrypted outside the repository:
+ * `vault` (AES-256-GCM with the master password's data key) or `safeStorage`
+ * (the OS keyring, used when no master password is set). See src/main/vault.
  */
 export interface SealedSecret {
   scheme: string
@@ -1162,6 +1162,28 @@ export class LibraryRepository {
       )
       .get(id) as { scheme: string; data: Buffer } | undefined
     return row ? { scheme: row.scheme, data: Buffer.from(row.data) } : null
+  }
+
+  /** Every saved secret, for re-encrypting them when the master password is set or removed. */
+  allSecrets(): (SealedSecret & { id: string })[] {
+    const rows = this.db.prepare('SELECT id, scheme, data FROM secrets').all() as {
+      id: string
+      scheme: string
+      data: Buffer
+    }[]
+    return rows.map((row) => ({ id: row.id, scheme: row.scheme, data: Buffer.from(row.data) }))
+  }
+
+  replaceSecret(id: string, sealed: SealedSecret): void {
+    this.db
+      .prepare('UPDATE secrets SET scheme = ?, data = ?, updated_at = ? WHERE id = ?')
+      .run(sealed.scheme, sealed.data, this.now(), id)
+  }
+
+  /** Forgets a secret; the server falls back to asking (foreign key sets secret_id to NULL). */
+  dropSecret(id: string): void {
+    this.db.prepare('UPDATE servers SET secret_id = NULL WHERE secret_id = ?').run(id)
+    this.db.prepare('DELETE FROM secrets WHERE id = ?').run(id)
   }
 
   private storeSecret(serverId: string, scheme: string, data: Buffer): void {

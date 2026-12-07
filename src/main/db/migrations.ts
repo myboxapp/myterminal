@@ -189,6 +189,20 @@ const migrations: Migration[] = [
         CREATE INDEX port_forwards_server ON port_forwards(server_id);
       `)
     }
+  },
+  {
+    // Master password: the data key that encrypts `secrets`, wrapped with a key
+    // derived from the master password (see src/main/vault). Empty without one.
+    version: 4,
+    up: (db) => {
+      db.exec(`
+        CREATE TABLE vault_keys (
+          name       TEXT PRIMARY KEY,
+          value      BLOB NOT NULL,
+          updated_at INTEGER NOT NULL
+        );
+      `)
+    }
   }
 ]
 

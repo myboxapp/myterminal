@@ -10,25 +10,15 @@ import {
   type LibraryFile
 } from '@shared/exchange'
 import { UserFacingError } from '../errors'
-import { openDatabase, type Db } from '../db/connection'
+import type { Db } from '../db/connection'
+import { vault } from '../vault/service'
 import { emit, handle } from '../ipc'
 import { isTrustedSender } from '../security'
 import { readShellHistory } from './history'
 import { LibraryRepository } from './repository'
 
-let db: Db | null = null
-let repo: LibraryRepository | null = null
-
-export function libraryPath(): string {
-  return join(app.getPath('userData'), 'myterminal.db')
-}
-
 function repository(): LibraryRepository {
-  if (!repo) {
-    db = openDatabase(libraryPath())
-    repo = new LibraryRepository(db)
-  }
-  return repo
+  return vault().repository()
 }
 
 /** The open library, for other main-process services (SSH servers, known hosts). */
@@ -37,14 +27,19 @@ export function libraryRepository(): LibraryRepository {
 }
 
 export function libraryDb(): Db {
-  repository()
-  return db as Db
+  return vault().database()
 }
 
 export function closeLibrary(): void {
-  db?.close()
-  db = null
-  repo = null
+  instanceOrNull()?.close()
+}
+
+function instanceOrNull(): ReturnType<typeof vault> | null {
+  try {
+    return vault()
+  } catch {
+    return null
+  }
 }
 
 /** Tells every window to refresh its copy of the library. */

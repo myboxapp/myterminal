@@ -56,7 +56,15 @@ export const IPC_CHANNELS = [
   'tunnel:delete',
   'tunnel:list',
   'tunnel:start',
-  'tunnel:stop'
+  'tunnel:stop',
+  'security:status',
+  'security:unlock',
+  'security:lock',
+  'security:enable',
+  'security:change',
+  'security:disable',
+  'security:setRemember',
+  'security:updateSettings'
 ] as const
 
 /** Fire-and-forget channels (renderer sends, main validates, no reply). */
@@ -69,7 +77,8 @@ export const IPC_EVENT_CHANNELS = [
   'library:changed',
   'ssh:ready',
   'sftp:transfer',
-  'tunnel:status'
+  'tunnel:status',
+  'security:changed'
 ] as const
 
 export type IpcChannelName = (typeof IPC_CHANNELS)[number]
