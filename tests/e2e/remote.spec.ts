@@ -129,7 +129,13 @@ test('browses, uploads, downloads and deletes files over SFTP', async () => {
     await entry('hello.txt').click()
     await expect(entry('hello.txt')).toHaveClass(/row--selected/)
     await page.getByTestId('sftp-download').click()
-    await expect(page.getByTestId('sftp-error')).toHaveCount(0)
+    // Either the download starts or the panel shows why not.
+    await expect(
+      page.getByText(`Downloading to ${downloads}`).or(page.getByTestId('sftp-error'))
+    ).toBeVisible()
+    const shownError = page.getByTestId('sftp-error')
+    if (await shownError.count())
+      throw new Error(`Download failed: ${await shownError.textContent()}`)
     await expect(page.getByTestId('remote-panel')).toContainText(`Downloading to ${downloads}`)
     await expect(
       page.locator('[data-testid="sftp-transfer"][data-transfer-name="hello.txt"]')

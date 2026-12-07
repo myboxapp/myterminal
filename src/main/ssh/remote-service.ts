@@ -79,6 +79,15 @@ function transferSink(contents: WebContents) {
 
 let lastDownloadFolder: string | null = null
 
+/** The Downloads folder, if the system can name one (it can't for every profile). */
+function downloadsFolder(): string | undefined {
+  try {
+    return app.getPath('downloads')
+  } catch {
+    return undefined
+  }
+}
+
 export function registerRemoteHandlers(): void {
   // Session lifecycle: tell the tab it can use SFTP and tunnels; start auto-start forwards.
   sshManager.onSessionReady((session) => {
@@ -195,7 +204,7 @@ export function registerRemoteHandlers(): void {
       const sftp = sftpFor(event, sessionId)
       const options = {
         title: 'Download to folder',
-        defaultPath: lastDownloadFolder ?? app.getPath('downloads'),
+        defaultPath: lastDownloadFolder ?? downloadsFolder(),
         properties: ['openDirectory' as const, 'createDirectory' as const]
       }
       const win = BrowserWindow.fromWebContents(event.sender)
