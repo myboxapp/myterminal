@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useAppStore } from './stores/app'
 import { useWorkspaceStore } from './stores/workspaces'
 import { useLibraryStore } from './stores/library'
+import { useSshStore } from './stores/ssh'
 import { matchShortcut, type ShortcutAction } from './lib/shortcuts'
 import WorkspaceSidebar from './components/WorkspaceSidebar.vue'
 import LayoutNodeView from './components/LayoutNodeView.vue'
@@ -13,6 +14,7 @@ import LibraryDialogs from './components/library/LibraryDialogs.vue'
 const app = useAppStore()
 const store = useWorkspaceStore()
 const library = useLibraryStore()
+const ssh = useSshStore()
 
 const dialogOpen = computed(
   () =>
@@ -23,7 +25,11 @@ const dialogOpen = computed(
     !!library.promptRequest ||
     !!library.confirmRequest ||
     !!library.importPreview ||
-    !!library.history
+    !!library.history ||
+    !!ssh.editor ||
+    ssh.quickConnectOpen ||
+    !!ssh.configPreview ||
+    !!ssh.runRequest
 )
 // Give the keyboard back to the terminal when the last dialog closes.
 watch(dialogOpen, (open) => {
@@ -79,6 +85,9 @@ function run(action: ShortcutAction): void {
     case 'focusLibrary':
       if (!app.sidebarVisible) app.toggleSidebar()
       return library.focusSearch()
+    case 'quickConnect':
+      ssh.quickConnectOpen = !ssh.quickConnectOpen
+      return
   }
 }
 
@@ -100,6 +109,7 @@ onMounted(async () => {
   await app.load()
   await store.init()
   await library.init()
+  await ssh.init()
   if (app.info?.testMode) {
     ;(window as unknown as { __myterminal: unknown }).__myterminal = {
       activeBufferText: () =>

@@ -3,6 +3,7 @@ import { emit, handle, onSend } from './ipc'
 import { ptyManager } from './pty'
 import { detectShellProfiles } from './pty/shells'
 import { isSafeExternalUrl, isTrustedSender } from './security'
+import { sshManager } from './ssh/service'
 import { createMainWindow } from './windows'
 
 export function registerIpcHandlers(): void {
@@ -68,19 +69,29 @@ export function registerIpcHandlers(): void {
 
   handle(
     'pty:kill',
-    ({ sessionId }, event) => ({ killed: ptyManager.kill(sessionId, event.sender.id) }),
+    ({ sessionId }, event) => ({
+      killed:
+        ptyManager.kill(sessionId, event.sender.id) || sshManager.kill(sessionId, event.sender.id)
+    }),
     isTrustedSender
   )
 
   onSend(
     'pty:write',
-    ({ sessionId, data }, event) => ptyManager.write(sessionId, data, event.sender.id),
+    ({ sessionId, data }, event) => {
+      // SSH terminals share the pty:* channels with local shells.
+      if (sshManager.has(sessionId)) sshManager.write(sessionId, data, event.sender.id)
+      else ptyManager.write(sessionId, data, event.sender.id)
+    },
     isTrustedSender
   )
 
   onSend(
     'pty:resize',
-    ({ sessionId, cols, rows }, event) => ptyManager.resize(sessionId, cols, rows, event.sender.id),
+    ({ sessionId, cols, rows }, event) => {
+      if (sshManager.has(sessionId)) sshManager.resize(sessionId, cols, rows, event.sender.id)
+      else ptyManager.resize(sessionId, cols, rows, event.sender.id)
+    },
     isTrustedSender
   )
 

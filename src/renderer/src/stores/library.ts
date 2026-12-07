@@ -15,6 +15,7 @@ import {
 import { fillPlaceholders, findPlaceholders, type Placeholder } from '@shared/placeholders'
 import type { IpcResponse, IpcResult } from '@shared/ipc-contract'
 import type { ExportFormat, ImportMode, ImportSummary } from '@shared/exchange'
+import { useSshStore } from './ssh'
 import { useWorkspaceStore } from './workspaces'
 
 /** How a saved item is sent to a terminal. */
@@ -300,6 +301,7 @@ export const useLibraryStore = defineStore('library', () => {
   }
 
   async function editItem(id: string): Promise<void> {
+    if (isServer(id)) return useSshStore().editServer(id)
     const item = await getItem(id)
     if (!item) return
     const tagNames = item.tagIds
@@ -320,6 +322,7 @@ export const useLibraryStore = defineStore('library', () => {
   }
 
   async function duplicateItem(id: string): Promise<void> {
+    if (isServer(id)) return useSshStore().editServer(id, true)
     await editItem(id)
     if (editor.value)
       editor.value = { ...editor.value, id: undefined, title: `${editor.value.title} (copy)` }
@@ -338,6 +341,10 @@ export const useLibraryStore = defineStore('library', () => {
     if (saved.folderId) revealFolder(saved.folderId)
     await refresh()
     return true
+  }
+
+  function isServer(id: string): boolean {
+    return items.value.some((i) => i.id === id && i.kind === 'server')
   }
 
   function revealFolder(folderId: string): void {
@@ -505,6 +512,10 @@ export const useLibraryStore = defineStore('library', () => {
     openMenu(x, y, [
       { label: 'Import from file...', action: () => void openImport() },
       { label: 'Import from shell history...', action: () => void openHistoryImport() },
+      {
+        label: 'Import servers from ~/.ssh/config...',
+        action: () => void useSshStore().openConfigImport()
+      },
       { separator: true, label: '' },
       { label: 'Export library...', action: () => void exportLibrary(null, 'mytermlib') },
       {
@@ -554,6 +565,10 @@ export const useLibraryStore = defineStore('library', () => {
    * run in a new tab of their language's shell.
    */
   async function runItem(id: string, mode: RunMode = 'auto'): Promise<void> {
+    if (isServer(id)) {
+      useSshStore().connect(id)
+      return
+    }
     const item = await getItem(id)
     if (!item) return
     const resolved: Exclude<RunMode, 'auto'> =
@@ -598,6 +613,18 @@ export const useLibraryStore = defineStore('library', () => {
     void window.api.library.markUsed(item.id)
   }
 
+  /** Asks before running a "dangerous" item on servers. True when it may run. */
+  async function confirmRun(id: string, text: string, servers: number): Promise<boolean> {
+    const item = items.value.find((i) => i.id === id)
+    if (!item || !isDangerous(item)) return true
+    return confirm(
+      'Run dangerous item?',
+      `"${item.title}" is labelled ${DANGEROUS_LABEL} and will run on ${servers} server${servers === 1 ? '' : 's'}.\n\n${text}`,
+      'Run',
+      true
+    )
+  }
+
   async function copyItem(id: string): Promise<void> {
     const item = await getItem(id)
     if (item) await window.api.clipboard.writeText(item.body)
@@ -616,11 +643,28 @@ export const useLibraryStore = defineStore('library', () => {
   }
 
   function itemMenu(item: ItemSummary, x: number, y: number): void {
+    const ssh = useSshStore()
+    const actions: MenuEntry[] =
+      item.kind === 'server'
+        ? [
+            { label: 'Connect', hint: 'Enter', action: () => ssh.connect(item.id) },
+            { label: 'Copy address', action: () => void copyItem(item.id) }
+          ]
+        : [
+            {
+              label: 'Run in current tab',
+              hint: 'Enter',
+              action: () => void runItem(item.id, 'run')
+            },
+            { label: 'Paste without running', action: () => void runItem(item.id, 'paste') },
+            { label: 'Run in new tab', action: () => void runItem(item.id, 'newTab') },
+            ...(item.kind !== 'snippet' && ssh.servers().length
+              ? [{ label: 'Run on servers...', action: () => void ssh.openRunOnServers(item.id) }]
+              : []),
+            { label: 'Copy to clipboard', action: () => void copyItem(item.id) }
+          ]
     openMenu(x, y, [
-      { label: 'Run in current tab', hint: 'Enter', action: () => void runItem(item.id, 'run') },
-      { label: 'Paste without running', action: () => void runItem(item.id, 'paste') },
-      { label: 'Run in new tab', action: () => void runItem(item.id, 'newTab') },
-      { label: 'Copy to clipboard', action: () => void copyItem(item.id) },
+      ...actions,
       { separator: true, label: '' },
       { label: 'Edit...', action: () => void editItem(item.id) },
       { label: 'Duplicate', action: () => void duplicateItem(item.id) },
@@ -640,6 +684,10 @@ export const useLibraryStore = defineStore('library', () => {
   function folderMenu(folder: Folder, x: number, y: number): void {
     openMenu(x, y, [
       { label: 'New item here...', action: () => newItem({ folderId: folder.id }) },
+      {
+        label: 'New server here...',
+        action: () => useSshStore().newServer({ folderId: folder.id })
+      },
       { label: 'New subfolder...', action: () => void newFolder(folder.id) },
       { label: 'Rename...', action: () => void renameFolder(folder) },
       { label: 'Move to library root', action: () => void moveFolder(folder, null) },
@@ -723,6 +771,10 @@ export const useLibraryStore = defineStore('library', () => {
     applyImport,
     openHistoryImport,
     importCommands,
-    showNotice
+    showNotice,
+    getItem,
+    revealFolder,
+    askPlaceholders,
+    confirmRun
   }
 })

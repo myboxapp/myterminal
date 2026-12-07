@@ -16,12 +16,27 @@ files:
   - '!node_modules/node-pty/deps/**'
   - '!node_modules/node-pty/src/**'
   - '!node_modules/node-pty/third_party/**'
+  # ssh2's optional native helpers: its crypto binding is built for Node, not Electron
+  # (ssh2 falls back to Node's crypto), and nan is only build-time headers.
+  - '!node_modules/ssh2/lib/protocol/crypto/build/**'
+  - '!node_modules/ssh2/lib/protocol/crypto/src/**'
+  - '!node_modules/ssh2/examples/**'
+  - '!node_modules/ssh2/test/**'
+  - '!node_modules/nan/**'
 # node-pty uses N-API, so its binary works in Electron without a rebuild against Electron headers.
 npmRebuild: false
 asar: true
 # node-pty spawns helper binaries (conpty.dll, OpenConsole.exe) that cannot run from inside an asar archive.
 asarUnpack:
   - node_modules/node-pty/**
+  # ssh2 spawns a helper exe to talk to Pageant (PuTTY's agent), by a path relative to
+  # its own files, so ssh2 and its dependencies live outside the archive (see src/main/ssh/ssh2.ts).
+  - node_modules/ssh2/**
+  - node_modules/asn1/**
+  - node_modules/bcrypt-pbkdf/**
+  - node_modules/tweetnacl/**
+  - node_modules/safer-buffer/**
+  - node_modules/cpu-features/**
 electronFuses:
   runAsNode: false
   enableNodeOptionsEnvironmentVariable: false

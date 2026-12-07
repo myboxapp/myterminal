@@ -15,6 +15,13 @@ import {
   tagSchema
 } from './library'
 import { EXPORT_FORMATS, IMPORT_MODES, importSummarySchema } from './exchange'
+import {
+  serverInputSchema,
+  serverSchema,
+  sshConfigHostSchema,
+  sshRunSchema,
+  sshTargetSchema
+} from './ssh'
 
 /**
  * Single source of truth for everything that crosses the process boundary.
@@ -178,6 +185,59 @@ export const ipcContract = {
     request: z.object({
       commands: z.array(z.string().max(4_000)).min(1).max(5_000),
       folderId: idSchema.nullable().optional(),
+      newFolderName: z.string().trim().min(1).max(64).optional()
+    }),
+    response: z.object({
+      added: z.number().int(),
+      skipped: z.number().int(),
+      folderId: idSchema.nullable()
+    })
+  },
+  /**
+   * Opens an SSH terminal. Returns at once; the connection (and any questions:
+   * host key, password, 2FA) then plays out in the terminal over `pty:data`,
+   * and input, resize and kill use the `pty:*` channels like a local shell.
+   */
+  'ssh:connect': {
+    request: z.object({
+      sessionId,
+      target: sshTargetSchema,
+      cols: dimension,
+      rows: dimension,
+      run: sshRunSchema.optional()
+    }),
+    response: z.object({ sessionId, title: z.string() })
+  },
+  'ssh:capabilities': {
+    request: z.undefined(),
+    response: z.object({
+      /** Passwords can be saved (an OS keyring is available). */
+      canSaveSecrets: z.boolean(),
+      platform: z.string()
+    })
+  },
+  'ssh:getServer': { request: z.object({ id: idSchema }), response: serverSchema.nullable() },
+  'ssh:saveServer': { request: serverInputSchema, response: serverSchema },
+  /** Shows a file dialog in ~/.ssh. Returns the chosen path only; the key is never read here. */
+  'ssh:pickKeyFile': {
+    request: z.undefined(),
+    response: z.object({ path: z.string().nullable() })
+  },
+  'ssh:forgetHostKeys': {
+    request: z.object({ serverId: idSchema }),
+    response: z.object({ removed: z.number().int() })
+  },
+  'ssh:readConfig': {
+    request: z.undefined(),
+    response: z.object({
+      path: z.string(),
+      found: z.boolean(),
+      hosts: z.array(sshConfigHostSchema)
+    })
+  },
+  'ssh:importConfig': {
+    request: z.object({
+      aliases: z.array(z.string().max(255)).min(1).max(2_000),
       newFolderName: z.string().trim().min(1).max(64).optional()
     }),
     response: z.object({

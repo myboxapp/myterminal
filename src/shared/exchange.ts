@@ -7,6 +7,7 @@ import {
   type ItemKind,
   type ScriptLanguage
 } from './library'
+import { serverSettingsSchema } from './ssh'
 
 /**
  * The `.mytermlib` file: a bookmark-style export of the library (or one folder).
@@ -41,7 +42,9 @@ export const exportItemSchema = z.object({
   labels: z.array(name).max(50).default([]),
   tags: z.array(name).max(50).default([]),
   createdAt: z.number().int().nonnegative(),
-  updatedAt: z.number().int().nonnegative()
+  updatedAt: z.number().int().nonnegative(),
+  /** Connection settings, for kind "server". Passwords are never exported. */
+  server: serverSettingsSchema.optional()
 })
 export type ExportItem = z.infer<typeof exportItemSchema>
 
@@ -128,12 +131,23 @@ function repairReferences(file: LibraryFile): LibraryFile {
   const items: ExportItem[] = []
   for (const item of file.items) {
     if (seenItems.has(item.id)) continue
+    // A server without its settings can't be used; skip it.
+    if (item.kind === 'server' && !item.server) continue
     seenItems.add(item.id)
+    const { server, ...rest } = item
     items.push({
-      ...item,
+      ...rest,
       folderId: item.folderId && folders.has(item.folderId) ? item.folderId : null,
-      language: item.kind === 'script' ? item.language : null
+      language: item.kind === 'script' ? item.language : null,
+      ...(item.kind === 'server' && server ? { server } : {})
     })
+  }
+  // Jump hosts must be servers of the same file (the import maps their IDs).
+  const serverIds = new Set(items.filter((i) => i.kind === 'server').map((i) => i.id))
+  for (const item of items) {
+    if (item.server?.jumpServerId && !serverIds.has(item.server.jumpServerId)) {
+      item.server = { ...item.server, jumpServerId: null }
+    }
   }
   return { ...file, folders: [...folders.values()], items }
 }
@@ -151,7 +165,8 @@ const FENCE_LANGUAGE: Record<ScriptLanguage, string> = {
 const KIND_LABEL: Record<ItemKind, string> = {
   command: 'Command',
   snippet: 'Snippet',
-  script: 'Script'
+  script: 'Script',
+  server: 'SSH server'
 }
 
 function fence(body: string, language: string): string {

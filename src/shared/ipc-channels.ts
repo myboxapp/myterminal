@@ -33,7 +33,15 @@ export const IPC_CHANNELS = [
   'library:importOpen',
   'library:importApply',
   'library:readHistory',
-  'library:importCommands'
+  'library:importCommands',
+  'ssh:connect',
+  'ssh:capabilities',
+  'ssh:getServer',
+  'ssh:saveServer',
+  'ssh:pickKeyFile',
+  'ssh:forgetHostKeys',
+  'ssh:readConfig',
+  'ssh:importConfig'
 ] as const
 
 /** Fire-and-forget channels (renderer sends, main validates, no reply). */

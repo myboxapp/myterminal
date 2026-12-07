@@ -22,6 +22,15 @@ import {
 } from '@shared/library'
 import type { z } from 'zod'
 import type { ImportMode, ImportSummary, LibraryFile } from '@shared/exchange'
+import {
+  MAX_JUMP_HOPS,
+  serverAddress,
+  serverInputSchema,
+  type AuthMethod,
+  type Server,
+  type ServerInput,
+  type ServerSettings
+} from '@shared/ssh'
 
 export function newId(prefix: string): string {
   return `${prefix}_${randomBytes(9).toString('base64url')}`
@@ -41,6 +50,42 @@ interface ItemRow {
   sort_order: number
   created_at: number
   updated_at: number
+}
+
+interface ServerRow {
+  item_id: string
+  host: string
+  port: number
+  username: string
+  auth_method: AuthMethod
+  key_path: string | null
+  jump_server_id: string | null
+  default_dir: string
+  startup_command: string
+  secret_id: string | null
+}
+
+function serverSettings(row: ServerRow): ServerSettings {
+  return {
+    host: row.host,
+    port: row.port,
+    username: row.username,
+    authMethod: row.auth_method,
+    keyPath: row.key_path,
+    jumpServerId: row.jump_server_id,
+    defaultDir: row.default_dir,
+    startupCommand: row.startup_command
+  }
+}
+
+/**
+ * A password or passphrase as stored: encrypted outside the repository (today
+ * with Electron's safeStorage: DPAPI on Windows, the Secret Service keyring on
+ * Linux; later with the master password). `scheme` names who can decrypt it.
+ */
+export interface SealedSecret {
+  scheme: string
+  data: Buffer
 }
 
 const PREVIEW_LENGTH = 160
@@ -237,7 +282,11 @@ export class LibraryRepository {
 
     this.db.transaction(() => {
       if (data.folderId) this.requireFolder(data.folderId)
-      const exists = this.db.prepare('SELECT 1 FROM items WHERE id = ?').get(id)
+      const exists = this.db.prepare('SELECT kind FROM items WHERE id = ?').get(id) as
+        { kind: ItemKind } | undefined
+      if (data.kind === 'server' || exists?.kind === 'server') {
+        throw new LibraryError('Servers are saved with the server editor')
+      }
       const language = data.kind === 'script' ? data.language : null
       if (exists) {
         this.db
@@ -526,6 +575,7 @@ export class LibraryRepository {
     const summaries = new Map(this.summaries(itemRows).map((s) => [s.id, s]))
     const usedLabels = new Set<string>()
     const usedTags = new Set<string>()
+    const exportedIds = new Set(itemRows.map((r) => r.id))
 
     const items = itemRows.map((row) => {
       const summary = summaries.get(row.id) as ItemSummary
@@ -543,7 +593,8 @@ export class LibraryRepository {
         labels: summary.labelIds.map((id) => labelNames.get(id)?.name).filter((n) => !!n),
         tags: summary.tagIds.map((id) => tagNames.get(id)?.name).filter((n) => !!n),
         createdAt: row.created_at,
-        updatedAt: row.updated_at
+        updatedAt: row.updated_at,
+        ...(row.kind === 'server' ? { server: this.exportServer(row.id, exportedIds) } : {})
       }
     }) as LibraryFile['items']
 
@@ -654,6 +705,8 @@ export class LibraryRepository {
       }
 
       // Items.
+      const idMap = new Map<string, string>()
+      const pendingJumps: [string, string | null][] = []
       for (const item of file.items) {
         const folderId = item.folderId ? (folderMap.get(item.folderId) ?? root) : root
         const itemLabelIds = item.labels
@@ -688,11 +741,16 @@ export class LibraryRepository {
                   existing.id
                 )
               this.setLabelsAndTags(existing.id, itemLabelIds, item.tags, tagColors)
+              if (item.kind === 'server' && item.server) {
+                this.writeServerRow(existing.id, { ...item.server, jumpServerId: null })
+                pendingJumps.push([existing.id, item.server.jumpServerId])
+              }
               this.reindex(existing.id)
               summary.itemsUpdated++
             } else {
               summary.itemsSkipped++
             }
+            idMap.set(item.id, existing.id)
             continue
           }
         }
@@ -717,8 +775,27 @@ export class LibraryRepository {
             item.updatedAt
           )
         this.setLabelsAndTags(id, itemLabelIds, item.tags, tagColors)
+        if (item.kind === 'server' && item.server) {
+          this.writeServerRow(id, { ...item.server, jumpServerId: null })
+          pendingJumps.push([id, item.server.jumpServerId])
+        }
+        idMap.set(item.id, id)
         this.reindex(id)
         summary.itemsAdded++
+      }
+
+      // Jump hosts point at servers of the same file; map them to their new IDs.
+      for (const [serverId, jumpFileId] of pendingJumps) {
+        const jumpId = jumpFileId ? idMap.get(jumpFileId) : undefined
+        if (!jumpId) continue
+        try {
+          this.checkJumpChain(serverId, jumpId)
+        } catch {
+          continue
+        }
+        this.db
+          .prepare('UPDATE servers SET jump_server_id = ? WHERE item_id = ?')
+          .run(jumpId, serverId)
       }
 
       this.pruneUnusedTags()
@@ -745,6 +822,12 @@ export class LibraryRepository {
       (row.is_favorite === 1) !== item.isFavorite
     ) {
       return true
+    }
+    if (row.kind === 'server' && item.server) {
+      const current = this.serverRow(row.id)
+      const a = current ? { ...serverSettings(current), jumpServerId: null } : null
+      const b = { ...item.server, jumpServerId: null }
+      if (JSON.stringify(a) !== JSON.stringify(b)) return true
     }
     const names = (sql: string) =>
       (this.db.prepare(sql).all(row.id) as { name: string }[])
@@ -815,6 +898,251 @@ export class LibraryRepository {
       }
     })()
     return { added, skipped, folderId }
+  }
+
+  // ---- SSH servers -------------------------------------------------------------
+
+  getServer(id: string): Server | null {
+    const item = this.getItem(id)
+    if (!item || item.kind !== 'server') return null
+    const row = this.serverRow(id)
+    if (!row) return null
+    return { ...item, settings: serverSettings(row), hasSavedSecret: row.secret_id !== null }
+  }
+
+  /**
+   * Saves a server. When the input sets a new password, `sealed` is that password
+   * already encrypted; without it (no keyring), passwords can't be saved.
+   */
+  saveServer(input: ServerInput, sealed: SealedSecret | null = null): Server {
+    const data = serverInputSchema.parse(input)
+    const now = this.now()
+    const id = data.id ?? newId('srv')
+    const settings = data.settings
+    const body = serverAddress(settings)
+
+    this.db.transaction(() => {
+      if (data.folderId) this.requireFolder(data.folderId)
+      const existing = this.db.prepare('SELECT kind FROM items WHERE id = ?').get(id) as
+        { kind: ItemKind } | undefined
+      if (existing && existing.kind !== 'server') throw new LibraryError('Item is not a server')
+      if (settings.jumpServerId) this.checkJumpChain(id, settings.jumpServerId)
+
+      if (existing) {
+        this.db
+          .prepare(
+            `UPDATE items SET folder_id = ?, title = ?, body = ?, description = ?, is_favorite = ?,
+             updated_at = ? WHERE id = ?`
+          )
+          .run(data.folderId, data.title, body, data.description, data.isFavorite ? 1 : 0, now, id)
+      } else {
+        this.db
+          .prepare(
+            `INSERT INTO items (id, kind, folder_id, title, body, description, language, is_favorite,
+             sort_order, created_at, updated_at)
+             VALUES (?, 'server', ?, ?, ?, ?, NULL, ?, (SELECT COALESCE(MAX(sort_order), -1) + 1 FROM items), ?, ?)`
+          )
+          .run(
+            id,
+            data.folderId,
+            data.title,
+            body,
+            data.description,
+            data.isFavorite ? 1 : 0,
+            now,
+            now
+          )
+      }
+      this.writeServerRow(id, settings)
+
+      if (data.secret.action === 'set') {
+        if (!sealed) {
+          throw new LibraryError(
+            'Passwords can only be saved when the system keyring is available. MyTerminal will ask for it when you connect.'
+          )
+        }
+        this.storeSecret(id, sealed.scheme, sealed.data)
+      } else if (data.secret.action === 'clear') {
+        this.clearSecret(id)
+      }
+
+      this.setLabelsAndTags(id, data.labelIds, data.tagNames)
+      this.pruneUnusedTags()
+      this.reindex(id)
+    })()
+    return this.getServer(id) as Server
+  }
+
+  private exportServer(id: string, exported: Set<string>): ServerSettings | undefined {
+    const row = this.serverRow(id)
+    if (!row) return undefined
+    const settings = serverSettings(row)
+    if (settings.jumpServerId && !exported.has(settings.jumpServerId)) settings.jumpServerId = null
+    return settings
+  }
+
+  private serverRow(id: string): ServerRow | undefined {
+    return this.db.prepare('SELECT * FROM servers WHERE item_id = ?').get(id) as
+      ServerRow | undefined
+  }
+
+  private writeServerRow(id: string, settings: ServerSettings): void {
+    this.db
+      .prepare(
+        `INSERT INTO servers (item_id, host, port, username, auth_method, key_path, jump_server_id,
+           default_dir, startup_command)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(item_id) DO UPDATE SET host = excluded.host, port = excluded.port,
+           username = excluded.username, auth_method = excluded.auth_method,
+           key_path = excluded.key_path, jump_server_id = excluded.jump_server_id,
+           default_dir = excluded.default_dir, startup_command = excluded.startup_command`
+      )
+      .run(
+        id,
+        settings.host,
+        settings.port,
+        settings.username,
+        settings.authMethod,
+        settings.keyPath || null,
+        settings.jumpServerId,
+        settings.defaultDir,
+        settings.startupCommand
+      )
+  }
+
+  /** Rejects a jump host that doesn't exist, isn't a server, or leads back to `id`. */
+  private checkJumpChain(id: string, jumpId: string): void {
+    let current: string | null = jumpId
+    for (let hops = 0; current; hops++) {
+      if (current === id) throw new LibraryError('A server cannot jump through itself')
+      if (hops >= MAX_JUMP_HOPS) {
+        throw new LibraryError(`Jump host chains can be at most ${MAX_JUMP_HOPS} hops long`)
+      }
+      const row = this.serverRow(current)
+      if (!row) throw new LibraryError('Jump host not found')
+      current = row.jump_server_id
+    }
+  }
+
+  /** The encrypted password or passphrase saved for a server, if any. Main process only. */
+  serverSecret(id: string): SealedSecret | null {
+    const row = this.db
+      .prepare(
+        'SELECT s.scheme, s.data FROM servers v JOIN secrets s ON s.id = v.secret_id WHERE v.item_id = ?'
+      )
+      .get(id) as { scheme: string; data: Buffer } | undefined
+    return row ? { scheme: row.scheme, data: Buffer.from(row.data) } : null
+  }
+
+  private storeSecret(serverId: string, scheme: string, data: Buffer): void {
+    const now = this.now()
+    const row = this.serverRow(serverId)
+    if (row?.secret_id) {
+      this.db
+        .prepare('UPDATE secrets SET scheme = ?, data = ?, updated_at = ? WHERE id = ?')
+        .run(scheme, data, now, row.secret_id)
+      return
+    }
+    const secretId = newId('sec')
+    this.db
+      .prepare(
+        'INSERT INTO secrets (id, scheme, data, created_at, updated_at) VALUES (?, ?, ?, ?, ?)'
+      )
+      .run(secretId, scheme, data, now, now)
+    this.db.prepare('UPDATE servers SET secret_id = ? WHERE item_id = ?').run(secretId, serverId)
+  }
+
+  private clearSecret(serverId: string): void {
+    const row = this.serverRow(serverId)
+    if (!row?.secret_id) return
+    this.db.prepare('UPDATE servers SET secret_id = NULL WHERE item_id = ?').run(serverId)
+    this.db.prepare('DELETE FROM secrets WHERE id = ?').run(row.secret_id)
+  }
+
+  /**
+   * Saves servers found in ~/.ssh/config. A server already saved with the same
+   * user, host and port is skipped. ProxyJump entries that name another host of
+   * the file become jump hosts.
+   */
+  importServers(
+    entries: { alias: string; settings: ServerSettings; jumpAlias: string | null }[],
+    configHosts: { alias: string; host: string; port: number; username: string }[],
+    target: { folderId: string | null } | { newFolderName: string }
+  ): { added: number; skipped: number; folderId: string | null } {
+    let added = 0
+    let skipped = 0
+    let folderId: string | null = null
+    this.db.transaction(() => {
+      const now = this.now()
+      if ('newFolderName' in target) {
+        folderId = newId('fld')
+        this.db
+          .prepare(
+            `INSERT INTO folders (id, parent_id, name, sort_order, created_at, updated_at)
+             VALUES (?, NULL, ?, (SELECT COALESCE(MAX(sort_order), -1) + 1 FROM folders), ?, ?)`
+          )
+          .run(folderId, target.newFolderName.trim().slice(0, 64) || 'SSH config', now, now)
+      } else {
+        folderId = target.folderId
+        if (folderId) this.requireFolder(folderId)
+      }
+
+      const byAddress = new Map(
+        (
+          this.db.prepare('SELECT item_id, host, port, username FROM servers').all() as {
+            item_id: string
+            host: string
+            port: number
+            username: string
+          }[]
+        ).map((r) => [serverAddress(r).toLowerCase(), r.item_id])
+      )
+      const byAlias = new Map<string, string>()
+      for (const h of configHosts) {
+        const id = byAddress.get(serverAddress(h).toLowerCase())
+        if (id) byAlias.set(h.alias.toLowerCase(), id)
+      }
+
+      const created: { id: string; jumpAlias: string | null }[] = []
+      for (const entry of entries) {
+        const key = serverAddress(entry.settings).toLowerCase()
+        const existing = byAddress.get(key)
+        if (existing) {
+          skipped++
+          continue
+        }
+        const server = this.saveServer(
+          { folderId, title: entry.alias, settings: { ...entry.settings, jumpServerId: null } },
+          null
+        )
+        byAddress.set(key, server.id)
+        byAlias.set(entry.alias.toLowerCase(), server.id)
+        created.push({ id: server.id, jumpAlias: entry.jumpAlias })
+        added++
+      }
+
+      for (const { id, jumpAlias } of created) {
+        const jumpId = jumpAlias ? byAlias.get(jumpAlias.toLowerCase()) : undefined
+        if (!jumpId) continue
+        try {
+          this.checkJumpChain(id, jumpId)
+        } catch {
+          continue
+        }
+        this.db.prepare('UPDATE servers SET jump_server_id = ? WHERE item_id = ?').run(jumpId, id)
+      }
+    })()
+    return { added, skipped, folderId }
+  }
+
+  /** `user@host:port` keys of every saved server, for duplicate checks. */
+  serverAddresses(): Set<string> {
+    const rows = this.db.prepare('SELECT host, port, username FROM servers').all() as {
+      host: string
+      port: number
+      username: string
+    }[]
+    return new Set(rows.map((r) => serverAddress(r).toLowerCase()))
   }
 
   // ---- search index ----------------------------------------------------------

@@ -1,6 +1,7 @@
 import { join } from 'node:path'
 import { BrowserWindow, app } from 'electron'
 import { ptyManager } from './pty'
+import { sshManager } from './ssh/service'
 import { hardenWebContents } from './security'
 
 const windows = new Set<BrowserWindow>()
@@ -36,11 +37,15 @@ export function createMainWindow(): BrowserWindow {
   const contentsId = win.webContents.id
   // Shells die with their window; a reload also starts from a clean slate.
   win.webContents.on('did-start-navigation', (details) => {
-    if (details.isMainFrame && !details.isSameDocument) ptyManager.killOwner(contentsId)
+    if (details.isMainFrame && !details.isSameDocument) {
+      ptyManager.killOwner(contentsId)
+      sshManager.killOwner(contentsId)
+    }
   })
   win.on('closed', () => {
     windows.delete(win)
     ptyManager.killOwner(contentsId)
+    sshManager.killOwner(contentsId)
   })
   win.once('ready-to-show', () => win.show())
 

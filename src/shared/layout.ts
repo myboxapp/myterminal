@@ -12,6 +12,15 @@ export type FocusDirection = 'left' | 'right' | 'up' | 'down'
 
 export type TabStatus = 'starting' | 'running' | 'exited'
 
+/** What an SSH tab connects to (absent for local shells). */
+export interface SshTabInfo {
+  target: { serverId: string } | { quick: { host: string; port: number; username?: string } }
+  /** Run this instead of a login shell (cleared once it finishes). */
+  run?: { title: string; command: string }
+  /** Badge colour from the server's first label. */
+  color?: string
+}
+
 export interface TabState {
   id: string
   sessionId: string
@@ -20,6 +29,7 @@ export interface TabState {
   status: TabStatus
   exitCode: number | null
   unread: number
+  ssh?: SshTabInfo
 }
 
 export interface PaneNode {

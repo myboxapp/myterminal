@@ -31,6 +31,16 @@ function repository(): LibraryRepository {
   return repo
 }
 
+/** The open library, for other main-process services (SSH servers, known hosts). */
+export function libraryRepository(): LibraryRepository {
+  return repository()
+}
+
+export function libraryDb(): Db {
+  repository()
+  return db as Db
+}
+
 export function closeLibrary(): void {
   db?.close()
   db = null
@@ -38,7 +48,7 @@ export function closeLibrary(): void {
 }
 
 /** Tells every window to refresh its copy of the library. */
-function changed(): void {
+export function changed(): void {
   const at = Date.now()
   for (const win of BrowserWindow.getAllWindows()) emit(win.webContents, 'library:changed', { at })
 }

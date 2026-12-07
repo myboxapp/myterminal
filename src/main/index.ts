@@ -3,6 +3,7 @@ import { registerIpcHandlers } from './handlers'
 import { ptyManager } from './pty'
 import { closeLibrary, registerLibraryHandlers } from './library/service'
 import { hardenSession, hardenWebContents } from './security'
+import { registerSshHandlers, sshManager } from './ssh/service'
 import { createMainWindow } from './windows'
 
 // Tests run against a throwaway profile so they never touch a real library.
@@ -32,6 +33,7 @@ if (!app.requestSingleInstanceLock()) {
     hardenSession()
     registerIpcHandlers()
     registerLibraryHandlers()
+    registerSshHandlers()
     createMainWindow()
 
     app.on('activate', () => {
@@ -41,6 +43,7 @@ if (!app.requestSingleInstanceLock()) {
 
   app.on('will-quit', () => {
     ptyManager.killAll()
+    sshManager.killAll()
     closeLibrary()
   })
 
