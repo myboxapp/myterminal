@@ -3,7 +3,6 @@ import { access, readFile } from 'node:fs/promises'
 import { homedir, userInfo } from 'node:os'
 import { join } from 'node:path'
 import { BrowserWindow, dialog, safeStorage } from 'electron'
-import ssh2 from 'ssh2'
 import {
   DEFAULT_SSH_PORT,
   MAX_JUMP_HOPS,
@@ -15,12 +14,13 @@ import {
 import { UserFacingError } from '../errors'
 import { emit, handle } from '../ipc'
 import { changed, libraryDb, libraryRepository } from '../library/service'
-import type { SecretCipher } from '../library/repository'
+import type { SealedSecret } from '../library/repository'
 import { isTrustedSender } from '../security'
 import { parseSshConfig, type ConfigHost } from './config'
 import { KnownHosts, matchesOpenSshKnownHosts, readOpenSshKnownHosts } from './known-hosts'
 import { SshManager } from './manager'
 import { checkKey } from './keys'
+import { ssh2 } from './ssh2'
 import type { Hop } from './session'
 
 const { Client } = ssh2
@@ -28,20 +28,29 @@ const { Client } = ssh2
 const WINDOWS_AGENT_PIPE = '\\\\.\\pipe\\openssh-ssh-agent'
 const DEFAULT_KEYS = ['id_ed25519', 'id_ecdsa', 'id_rsa']
 
+const SECRET_SCHEME = 'safeStorage'
+
 /**
  * Saved passwords are encrypted with the OS keyring through Electron's
  * safeStorage. On Linux without a keyring, Electron falls back to a fixed
  * key ("basic_text"), which is no protection, so saving is refused there.
  */
-export function secretCipher(): SecretCipher | null {
-  if (!safeStorage.isEncryptionAvailable()) return null
-  if (process.platform === 'linux' && safeStorage.getSelectedStorageBackend() === 'basic_text') {
-    return null
-  }
-  return {
-    scheme: 'safeStorage',
-    encrypt: (text) => safeStorage.encryptString(text),
-    decrypt: (data) => safeStorage.decryptString(data)
+async function canSaveSecrets(): Promise<boolean> {
+  if (!(await safeStorage.isAsyncEncryptionAvailable())) return false
+  return !(process.platform === 'linux' && safeStorage.getSelectedStorageBackend() === 'basic_text')
+}
+
+async function seal(text: string): Promise<SealedSecret | null> {
+  if (!(await canSaveSecrets())) return null
+  return { scheme: SECRET_SCHEME, data: await safeStorage.encryptStringAsync(text) }
+}
+
+async function unseal(sealed: SealedSecret | null): Promise<string | null> {
+  if (!sealed || sealed.scheme !== SECRET_SCHEME) return null
+  try {
+    return (await safeStorage.decryptStringAsync(sealed.data)).result
+  } catch {
+    return null // e.g. the keyring changed; the user is asked instead.
   }
 }
 
@@ -96,7 +105,7 @@ export const sshManager = new SshManager({
 })
 
 /** Turns a target into the list of servers to connect through (jump hosts first). */
-function resolveHops(target: SshTarget): { hops: Hop[]; title: string } {
+async function resolveHops(target: SshTarget): Promise<{ hops: Hop[]; title: string }> {
   if ('quick' in target) {
     const { host, port = DEFAULT_SSH_PORT, username } = target.quick
     const label = username ? serverAddress({ host, port, username }) : host
@@ -119,7 +128,6 @@ function resolveHops(target: SshTarget): { hops: Hop[]; title: string } {
   }
 
   const repo = libraryRepository()
-  const cipher = secretCipher()
   const hops: Hop[] = []
   let id: string | null = target.serverId
   while (id) {
@@ -136,7 +144,7 @@ function resolveHops(target: SshTarget): { hops: Hop[]; title: string } {
       username: s.username,
       authMethod: s.authMethod,
       keyPath: s.keyPath,
-      secret: repo.serverSecret(server.id, cipher),
+      secret: await unseal(repo.serverSecret(server.id)),
       defaultDir: s.defaultDir,
       startupCommand: s.startupCommand
     })
@@ -167,8 +175,8 @@ const addressKey = (h: { host: string; port: number; username: string }) =>
 export function registerSshHandlers(): void {
   handle(
     'ssh:connect',
-    ({ sessionId, target, cols, rows, run }, event) => {
-      const { hops, title } = resolveHops(target)
+    async ({ sessionId, target, cols, rows, run }, event) => {
+      const { hops, title } = await resolveHops(target)
       const contents = event.sender
       sshManager.create({
         sessionId,
@@ -190,7 +198,7 @@ export function registerSshHandlers(): void {
 
   handle(
     'ssh:capabilities',
-    () => ({ canSaveSecrets: secretCipher() !== null, platform: process.platform }),
+    async () => ({ canSaveSecrets: await canSaveSecrets(), platform: process.platform }),
     isTrustedSender
   )
 
@@ -198,8 +206,9 @@ export function registerSshHandlers(): void {
 
   handle(
     'ssh:saveServer',
-    (input) => {
-      const server = libraryRepository().saveServer(input, secretCipher())
+    async (input) => {
+      const sealed = input.secret?.action === 'set' ? await seal(input.secret.value) : null
+      const server = libraryRepository().saveServer(input, sealed)
       changed()
       return server
     },

@@ -13,7 +13,7 @@ import { LATEST_VERSION, migrate } from '../../src/main/db/migrations'
 import {
   LibraryError,
   LibraryRepository,
-  type SecretCipher
+  type SealedSecret
 } from '../../src/main/library/repository'
 import { parseSshConfig } from '../../src/main/ssh/config'
 import {
@@ -175,11 +175,9 @@ describe('line reader', () => {
 })
 
 /** Stand-in for safeStorage: reversible, but clearly not plain text. */
-const cipher: SecretCipher = {
-  scheme: 'test',
-  encrypt: (text) => Buffer.from(text).reverse(),
-  decrypt: (data) => Buffer.from(data).reverse().toString()
-}
+const seal = (text: string): SealedSecret => ({ scheme: 'test', data: Buffer.from(text).reverse() })
+const unseal = (sealed: SealedSecret | null) =>
+  sealed ? Buffer.from(sealed.data).reverse().toString() : null
 
 describe('saved servers', () => {
   let db: Db
@@ -195,10 +193,13 @@ describe('saved servers', () => {
   const settings = { host: 'web.example', port: 2222, username: 'deploy' }
 
   it('saves a server as a library item with its settings', () => {
-    const server = repo.saveServer(
-      { folderId: null, title: 'Web', labelIds: ['lbl_prod'], tagNames: ['nginx'], settings },
-      cipher
-    )
+    const server = repo.saveServer({
+      folderId: null,
+      title: 'Web',
+      labelIds: ['lbl_prod'],
+      tagNames: ['nginx'],
+      settings
+    })
     expect(server).toMatchObject({
       kind: 'server',
       title: 'Web',
@@ -217,18 +218,18 @@ describe('saved servers', () => {
   it('keeps passwords encrypted and only in the main process', () => {
     const server = repo.saveServer(
       { folderId: null, title: 'Web', settings, secret: { action: 'set', value: 'hunter2' } },
-      cipher
+      seal('hunter2')
     )
     expect(server.hasSavedSecret).toBe(true)
     expect(JSON.stringify(server)).not.toContain('hunter2')
     const stored = db.prepare('SELECT data FROM secrets').get() as { data: Buffer }
     expect(stored.data.toString()).not.toContain('hunter2')
-    expect(repo.serverSecret(server.id, cipher)).toBe('hunter2')
+    expect(unseal(repo.serverSecret(server.id))).toBe('hunter2')
 
-    repo.saveServer({ ...server, settings, secret: { action: 'keep' } }, cipher)
-    expect(repo.serverSecret(server.id, cipher)).toBe('hunter2')
-    repo.saveServer({ ...server, settings, secret: { action: 'clear' } }, cipher)
-    expect(repo.serverSecret(server.id, cipher)).toBeNull()
+    repo.saveServer({ ...server, settings, secret: { action: 'keep' } })
+    expect(unseal(repo.serverSecret(server.id))).toBe('hunter2')
+    repo.saveServer({ ...server, settings, secret: { action: 'clear' } })
+    expect(repo.serverSecret(server.id)).toBeNull()
     expect(db.prepare('SELECT COUNT(*) AS n FROM secrets').get()).toEqual({ n: 0 })
 
     expect(() =>
@@ -242,7 +243,7 @@ describe('saved servers', () => {
   it('deletes the saved password with the server', () => {
     const server = repo.saveServer(
       { folderId: null, title: 'Web', settings, secret: { action: 'set', value: 'pw' } },
-      cipher
+      seal('pw')
     )
     repo.deleteItem(server.id)
     expect(db.prepare('SELECT COUNT(*) AS n FROM secrets').get()).toEqual({ n: 0 })
@@ -312,10 +313,11 @@ describe('saved servers', () => {
   })
 
   it('exports servers without passwords and imports them with jump hosts', () => {
-    const jump = repo.saveServer(
-      { folderId: null, title: 'Bastion', settings: { ...settings, host: 'bastion' } },
-      cipher
-    )
+    const jump = repo.saveServer({
+      folderId: null,
+      title: 'Bastion',
+      settings: { ...settings, host: 'bastion' }
+    })
     repo.saveServer(
       {
         folderId: null,
@@ -323,7 +325,7 @@ describe('saved servers', () => {
         settings: { ...settings, jumpServerId: jump.id, defaultDir: '~/app' },
         secret: { action: 'set', value: 'topsecret' }
       },
-      cipher
+      seal('topsecret')
     )
     const exported = repo.exportLibrary()
     const text = JSON.stringify(exported)

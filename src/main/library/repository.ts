@@ -79,14 +79,13 @@ function serverSettings(row: ServerRow): ServerSettings {
 }
 
 /**
- * Encrypts saved passwords. Today this wraps Electron's safeStorage (DPAPI on
- * Windows, the Secret Service keyring on Linux); the master-password phase
- * swaps in its own key without touching callers.
+ * A password or passphrase as stored: encrypted outside the repository (today
+ * with Electron's safeStorage: DPAPI on Windows, the Secret Service keyring on
+ * Linux; later with the master password). `scheme` names who can decrypt it.
  */
-export interface SecretCipher {
+export interface SealedSecret {
   scheme: string
-  encrypt(text: string): Buffer
-  decrypt(data: Buffer): string
+  data: Buffer
 }
 
 const PREVIEW_LENGTH = 160
@@ -911,8 +910,11 @@ export class LibraryRepository {
     return { ...item, settings: serverSettings(row), hasSavedSecret: row.secret_id !== null }
   }
 
-  /** Saves a server. `cipher` encrypts a new password; without one, passwords can't be saved. */
-  saveServer(input: ServerInput, cipher: SecretCipher | null): Server {
+  /**
+   * Saves a server. When the input sets a new password, `sealed` is that password
+   * already encrypted; without it (no keyring), passwords can't be saved.
+   */
+  saveServer(input: ServerInput, sealed: SealedSecret | null = null): Server {
     const data = serverInputSchema.parse(input)
     const now = this.now()
     const id = data.id ?? newId('srv')
@@ -954,12 +956,12 @@ export class LibraryRepository {
       this.writeServerRow(id, settings)
 
       if (data.secret.action === 'set') {
-        if (!cipher) {
+        if (!sealed) {
           throw new LibraryError(
             'Passwords can only be saved when the system keyring is available. MyTerminal will ask for it when you connect.'
           )
         }
-        this.storeSecret(id, cipher.scheme, cipher.encrypt(data.secret.value))
+        this.storeSecret(id, sealed.scheme, sealed.data)
       } else if (data.secret.action === 'clear') {
         this.clearSecret(id)
       }
@@ -1022,25 +1024,14 @@ export class LibraryRepository {
     }
   }
 
-  /** The decrypted password or passphrase saved for a server, if any. Main process only. */
-  serverSecret(id: string, cipher: SecretCipher | null): string | null {
+  /** The encrypted password or passphrase saved for a server, if any. Main process only. */
+  serverSecret(id: string): SealedSecret | null {
     const row = this.db
       .prepare(
         'SELECT s.scheme, s.data FROM servers v JOIN secrets s ON s.id = v.secret_id WHERE v.item_id = ?'
       )
       .get(id) as { scheme: string; data: Buffer } | undefined
-    if (!row || !cipher || row.scheme !== cipher.scheme) return null
-    try {
-      return cipher.decrypt(row.data)
-    } catch {
-      return null // e.g. the keyring changed; the user is asked instead.
-    }
-  }
-
-  setServerSecret(id: string, value: string | null, cipher: SecretCipher | null): void {
-    if (!this.serverRow(id)) throw new LibraryError('Server not found')
-    if (value === null) this.clearSecret(id)
-    else if (cipher) this.storeSecret(id, cipher.scheme, cipher.encrypt(value))
+    return row ? { scheme: row.scheme, data: Buffer.from(row.data) } : null
   }
 
   private storeSecret(serverId: string, scheme: string, data: Buffer): void {
