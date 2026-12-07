@@ -3,6 +3,7 @@ import { registerIpcHandlers } from './handlers'
 import { ptyManager } from './pty'
 import { closeLibrary, registerLibraryHandlers } from './library/service'
 import { hardenSession, hardenWebContents } from './security'
+import { registerRemoteHandlers } from './ssh/remote-service'
 import { registerSshHandlers, sshManager } from './ssh/service'
 import { createMainWindow } from './windows'
 
@@ -34,6 +35,7 @@ if (!app.requestSingleInstanceLock()) {
     registerIpcHandlers()
     registerLibraryHandlers()
     registerSshHandlers()
+    registerRemoteHandlers()
     createMainWindow()
 
     app.on('activate', () => {

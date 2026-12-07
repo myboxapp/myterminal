@@ -23,6 +23,40 @@ import {
 import type { z } from 'zod'
 import type { ImportMode, ImportSummary, LibraryFile } from '@shared/exchange'
 import {
+  forwardInputSchema,
+  type ForwardInput,
+  type ForwardSpec,
+  type SavedForward
+} from '@shared/remote'
+
+interface ForwardRow {
+  id: string
+  server_id: string
+  name: string
+  type: ForwardSpec['type']
+  bind_host: string
+  bind_port: number
+  target_host: string | null
+  target_port: number | null
+  auto_start: number
+}
+
+function forwardFromRow(r: ForwardRow): SavedForward {
+  return {
+    id: r.id,
+    serverId: r.server_id,
+    name: r.name,
+    spec: {
+      type: r.type,
+      bindHost: r.bind_host,
+      bindPort: r.bind_port,
+      targetHost: r.target_host,
+      targetPort: r.target_port
+    },
+    autoStart: r.auto_start === 1
+  }
+}
+import {
   MAX_JUMP_HOPS,
   serverAddress,
   serverInputSchema,
@@ -594,7 +628,7 @@ export class LibraryRepository {
         tags: summary.tagIds.map((id) => tagNames.get(id)?.name).filter((n) => !!n),
         createdAt: row.created_at,
         updatedAt: row.updated_at,
-        ...(row.kind === 'server' ? { server: this.exportServer(row.id, exportedIds) } : {})
+        ...(row.kind === 'server' ? this.exportServerFields(row.id, exportedIds) : {})
       }
     }) as LibraryFile['items']
 
@@ -744,6 +778,7 @@ export class LibraryRepository {
               if (item.kind === 'server' && item.server) {
                 this.writeServerRow(existing.id, { ...item.server, jumpServerId: null })
                 pendingJumps.push([existing.id, item.server.jumpServerId])
+                if (item.forwards) this.replaceForwards(existing.id, item.forwards)
               }
               this.reindex(existing.id)
               summary.itemsUpdated++
@@ -778,6 +813,7 @@ export class LibraryRepository {
         if (item.kind === 'server' && item.server) {
           this.writeServerRow(id, { ...item.server, jumpServerId: null })
           pendingJumps.push([id, item.server.jumpServerId])
+          if (item.forwards) this.replaceForwards(id, item.forwards)
         }
         idMap.set(item.id, id)
         this.reindex(id)
@@ -901,6 +937,100 @@ export class LibraryRepository {
   }
 
   // ---- SSH servers -------------------------------------------------------------
+
+  private exportServerFields(id: string, exported: Set<string>) {
+    const forwards = this.listForwards(id).map((f) => ({
+      name: f.name,
+      spec: f.spec,
+      autoStart: f.autoStart
+    }))
+    return {
+      server: this.exportServer(id, exported),
+      ...(forwards.length ? { forwards } : {})
+    }
+  }
+
+  // ---- port forwards -----------------------------------------------------------
+
+  listForwards(serverId: string): SavedForward[] {
+    return (
+      this.db
+        .prepare('SELECT * FROM port_forwards WHERE server_id = ? ORDER BY sort_order, created_at')
+        .all(serverId) as ForwardRow[]
+    ).map(forwardFromRow)
+  }
+
+  getForward(id: string): SavedForward | null {
+    const row = this.db.prepare('SELECT * FROM port_forwards WHERE id = ?').get(id) as
+      ForwardRow | undefined
+    return row ? forwardFromRow(row) : null
+  }
+
+  saveForward(input: ForwardInput): SavedForward {
+    const data = forwardInputSchema.parse(input)
+    if (!this.serverRow(data.serverId)) throw new LibraryError('Server not found')
+    const id = data.id ?? newId('fwd')
+    const now = this.now()
+    const { spec } = data
+    const target = spec.type === 'dynamic' ? [null, null] : [spec.targetHost, spec.targetPort]
+    this.db.transaction(() => {
+      const existing = this.getForward(id)
+      if (existing && existing.serverId !== data.serverId) {
+        throw new LibraryError('Forward belongs to another server')
+      }
+      if (existing) {
+        this.db
+          .prepare(
+            `UPDATE port_forwards SET name = ?, type = ?, bind_host = ?, bind_port = ?, target_host = ?,
+             target_port = ?, auto_start = ?, updated_at = ? WHERE id = ?`
+          )
+          .run(
+            data.name,
+            spec.type,
+            spec.bindHost,
+            spec.bindPort,
+            ...target,
+            data.autoStart ? 1 : 0,
+            now,
+            id
+          )
+      } else {
+        this.db
+          .prepare(
+            `INSERT INTO port_forwards (id, server_id, name, type, bind_host, bind_port, target_host,
+             target_port, auto_start, sort_order, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?,
+               (SELECT COALESCE(MAX(sort_order), -1) + 1 FROM port_forwards WHERE server_id = ?), ?, ?)`
+          )
+          .run(
+            id,
+            data.serverId,
+            data.name,
+            spec.type,
+            spec.bindHost,
+            spec.bindPort,
+            ...target,
+            data.autoStart ? 1 : 0,
+            data.serverId,
+            now,
+            now
+          )
+      }
+    })()
+    return this.getForward(id) as SavedForward
+  }
+
+  deleteForward(id: string): boolean {
+    return this.db.prepare('DELETE FROM port_forwards WHERE id = ?').run(id).changes > 0
+  }
+
+  private replaceForwards(
+    serverId: string,
+    forwards: { name: string; spec: ForwardSpec; autoStart: boolean }[]
+  ): void {
+    this.db.prepare('DELETE FROM port_forwards WHERE server_id = ?').run(serverId)
+    for (const f of forwards) this.saveForward({ serverId, ...f })
+  }
 
   getServer(id: string): Server | null {
     const item = this.getItem(id)

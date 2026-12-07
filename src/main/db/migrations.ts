@@ -166,6 +166,29 @@ const migrations: Migration[] = [
         );
       `)
     }
+  },
+  {
+    // Saved port forwards (ssh -L / -R / -D), per server.
+    version: 3,
+    up: (db) => {
+      db.exec(`
+        CREATE TABLE port_forwards (
+          id          TEXT PRIMARY KEY,
+          server_id   TEXT NOT NULL REFERENCES items(id) ON DELETE CASCADE,
+          name        TEXT NOT NULL DEFAULT '',
+          type        TEXT NOT NULL CHECK (type IN ('local', 'remote', 'dynamic')),
+          bind_host   TEXT NOT NULL DEFAULT '127.0.0.1',
+          bind_port   INTEGER NOT NULL,
+          target_host TEXT,
+          target_port INTEGER,
+          auto_start  INTEGER NOT NULL DEFAULT 0,
+          sort_order  INTEGER NOT NULL DEFAULT 0,
+          created_at  INTEGER NOT NULL,
+          updated_at  INTEGER NOT NULL
+        );
+        CREATE INDEX port_forwards_server ON port_forwards(server_id);
+      `)
+    }
   }
 ]
 

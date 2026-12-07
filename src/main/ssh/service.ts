@@ -181,6 +181,7 @@ export function registerSshHandlers(): void {
       sshManager.create({
         sessionId,
         hops,
+        ...('serverId' in target ? { serverId: target.serverId } : {}),
         cols,
         rows,
         ...(run ? { run } : {}),

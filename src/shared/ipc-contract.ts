@@ -14,6 +14,16 @@ import {
   tagInputSchema,
   tagSchema
 } from './library'
+import {
+  fileNameSchema,
+  forwardInputSchema,
+  forwardSpecSchema,
+  remoteEntrySchema,
+  remotePathSchema,
+  savedForwardSchema,
+  transferSchema,
+  tunnelStatusSchema
+} from './remote'
 import { EXPORT_FORMATS, IMPORT_MODES, importSummarySchema } from './exchange'
 import {
   serverInputSchema,
@@ -245,6 +255,84 @@ export const ipcContract = {
       skipped: z.number().int(),
       folderId: idSchema.nullable()
     })
+  },
+  // ---- SFTP (over an SSH tab's connection) ----
+  'sftp:list': {
+    /** No path: the home folder. */
+    request: z.object({ sessionId, path: remotePathSchema.optional() }),
+    response: z.object({ path: z.string(), entries: z.array(remoteEntrySchema) })
+  },
+  'sftp:mkdir': {
+    request: z.object({ sessionId, dir: remotePathSchema, name: fileNameSchema }),
+    response: z.object({ path: z.string() })
+  },
+  'sftp:rename': {
+    request: z.object({ sessionId, path: remotePathSchema, newName: fileNameSchema }),
+    response: z.object({ path: z.string() })
+  },
+  'sftp:delete': {
+    request: z.object({ sessionId, paths: z.array(remotePathSchema).min(1).max(1_000) }),
+    response: z.object({ deleted: z.number().int() })
+  },
+  'sftp:chmod': {
+    request: z.object({
+      sessionId,
+      path: remotePathSchema,
+      mode: z.number().int().min(0).max(0o7777)
+    }),
+    response: z.object({ updated: z.boolean() })
+  },
+  'sftp:upload': {
+    /**
+     * Without localPaths, main asks with an open dialog (files or a folder).
+     * With them (files dropped on the panel), they are uploaded as given.
+     */
+    request: z.object({
+      sessionId,
+      remoteDir: remotePathSchema,
+      pick: z.enum(['files', 'folder']).optional(),
+      localPaths: z.array(z.string().min(1).max(4_096)).max(1_000).optional()
+    }),
+    response: z.object({ transferIds: z.array(z.string()) })
+  },
+  'sftp:download': {
+    /** Main asks where to save with a folder dialog. */
+    request: z.object({ sessionId, paths: z.array(remotePathSchema).min(1).max(1_000) }),
+    response: z.object({ transferIds: z.array(z.string()), folder: z.string().nullable() })
+  },
+  'sftp:cancel': {
+    request: z.object({ sessionId, transferId: z.string().max(64) }),
+    response: z.object({ cancelled: z.boolean() })
+  },
+  'sftp:transfers': {
+    request: z.undefined(),
+    response: z.array(transferSchema)
+  },
+  // ---- port forwarding ----
+  'tunnel:listSaved': {
+    request: z.object({ serverId: idSchema }),
+    response: z.array(savedForwardSchema)
+  },
+  'tunnel:save': { request: forwardInputSchema, response: savedForwardSchema },
+  'tunnel:delete': {
+    request: z.object({ id: idSchema }),
+    response: z.object({ deleted: z.boolean() })
+  },
+  'tunnel:list': {
+    request: z.object({ sessionId }),
+    response: z.array(tunnelStatusSchema)
+  },
+  'tunnel:start': {
+    /** A saved forward by id, or a one-off spec for this session only. */
+    request: z.union([
+      z.object({ sessionId, forwardId: idSchema }),
+      z.object({ sessionId, spec: forwardSpecSchema, name: z.string().max(100).default('') })
+    ]),
+    response: tunnelStatusSchema
+  },
+  'tunnel:stop': {
+    request: z.object({ sessionId, key: z.string().max(64) }),
+    response: z.object({ stopped: z.boolean() })
   }
 } as const satisfies Record<IpcChannelName, { request: z.ZodType; response: z.ZodType }>
 
@@ -261,7 +349,11 @@ export const ipcEventContract = {
     exitCode: z.number().int(),
     signal: z.number().int().optional()
   }),
-  'library:changed': z.object({ at: z.number().int() })
+  'library:changed': z.object({ at: z.number().int() }),
+  /** An SSH tab is connected; SFTP and tunnels can use it. */
+  'ssh:ready': z.object({ sessionId, serverId: idSchema.nullable() }),
+  'sftp:transfer': transferSchema,
+  'tunnel:status': tunnelStatusSchema
 } as const satisfies Record<IpcEventChannelName, z.ZodType>
 
 export type IpcContract = typeof ipcContract
