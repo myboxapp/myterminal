@@ -4,7 +4,7 @@ A desktop terminal for Windows and Linux with workspaces, split panes, SSH, SFTP
 
 ![MyTerminal with split panes and workspaces](docs/screenshot.png)
 
-> **Status:** Phase 3 (import and export). Workspaces, split panes, per-pane tabs, local shells, the saved-command library and import/export work. SSH arrives in Phase 4.
+> **Status:** Phase 4 (SSH). Workspaces, split panes, per-pane tabs, local shells, the saved-command library, import/export and SSH work. SFTP and port forwarding arrive in Phase 5.
 
 ## Library
 
@@ -31,6 +31,21 @@ Use the **⋯** menu at the top of the library, or right-click a folder.
 
 The library is stored in `myterminal.db` (SQLite with full-text search) in the app's data folder. Encryption with a master password arrives in Phase 6.
 
+## SSH
+
+Save servers in the library next to your commands, or connect to one right away.
+
+- **Connect:** double-click a server, or press **Ctrl+Shift+R** and type `user@host:port` (or part of a saved server's name). From that box, **Ctrl+Enter** saves the address to the library. SSH tabs show an `SSH` badge in the colour of the server's first label.
+- **Sign in** the way OpenSSH does: ssh-agent (the Windows OpenSSH agent, Pageant, or `SSH_AUTH_SOCK`), a key file, keyboard-interactive (2FA codes), then password. Passwords, passphrases and codes are asked right in the terminal.
+- **Keys stay on disk:** a server only stores the path to its private key file. Passwords and passphrases can be saved; they are encrypted with your system keyring (Windows DPAPI, or the Secret Service keyring on Linux) and never leave the main process. Without a keyring, MyTerminal asks each time.
+- **Host keys** are trusted on first use, like OpenSSH, and a changed key shows a loud warning and disconnects unless you type `replace`. Keys already in `~/.ssh/known_hosts` are trusted. Each server's editor can forget its key.
+- **Jump hosts:** pick another saved server to connect through (chains of up to 5).
+- **Per server:** a folder to start in and a command to run after login.
+- **Keep-alive** every 15 seconds. When a connection drops, press Enter in the tab to reconnect. Splitting an SSH tab opens another session to the same server.
+- **Import** servers from `~/.ssh/config` (⋯ menu): `HostName`, `User`, `Port`, `IdentityFile` and `ProxyJump` are read.
+- **Run on servers:** right-click a command or a bash/sh/zsh script and choose **Run on servers...**. Each server runs it in its own tab of a new workspace and shows the exit code; press Enter afterwards for a shell there.
+- Servers travel in `.mytermlib` exports with their settings, never with passwords.
+
 ## Keyboard shortcuts
 
 | Keys                        | Action                                                                 |
@@ -49,6 +64,7 @@ The library is stored in `myterminal.db` (SQLite with full-text search) in the a
 | Ctrl+Shift+P                | Command palette (search and run saved items)                           |
 | Ctrl+Shift+L                | Search the library in the sidebar                                      |
 | Ctrl+Shift+S                | Save the terminal selection (or a new item) to the library             |
+| Ctrl+Shift+R                | Connect to a server (SSH quick connect)                                |
 
 Plain Ctrl+letter keys always go to the shell. Right-click copies the selection or pastes. Ctrl+click opens a link. Drag tabs to reorder them or move them to another pane, and drag workspaces to reorder them. Double-click a workspace to rename it.
 
@@ -92,7 +108,7 @@ On Linux without a display, run the e2e test with `xvfb-run npm run test:e2e`.
 
 ## Architecture
 
-- `src/main`: Electron main process. Owns windows, IPC handlers, shells (node-pty) and the library database (better-sqlite3-multiple-ciphers with FTS5); SSH comes later.
+- `src/main`: Electron main process. Owns windows, IPC handlers, shells (node-pty), SSH sessions (ssh2, in `src/main/ssh`) and the library database (better-sqlite3-multiple-ciphers with FTS5).
 - `src/preload`: a small typed bridge exposed to the UI as `window.api`.
 - `src/renderer`: the Vue 3 UI. It has no Node.js access.
 - `src/shared`: types and the IPC contract shared by all three.
