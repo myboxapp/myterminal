@@ -1,0 +1,7 @@
+{
+  "name": "cpu-features",
+  "version": "0.0.0-stub",
+  "description": "Empty stand-in for ssh2's optional native cpu-features module (see stubs/README.md).",
+  "license": "MIT",
+  "main": "index.js"
+}

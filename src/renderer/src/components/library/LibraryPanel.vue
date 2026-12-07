@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
 import { useLibraryStore } from '../../stores/library'
+import { useSshStore } from '../../stores/ssh'
 import FolderNode from './FolderNode.vue'
 import ItemRow from './ItemRow.vue'
 import LibBadge from './LibBadge.vue'
 
 const library = useLibraryStore()
+const ssh = useSshStore()
 const searchInput = ref<HTMLInputElement | null>(null)
 const rootDrop = ref(false)
 
@@ -81,6 +83,22 @@ function onListKey(event: KeyboardEvent): void {
           @click="library.newItem()"
         >
           +
+        </button>
+        <button
+          class="mt-icon-btn"
+          title="New SSH server"
+          data-testid="library-new-server"
+          @click="ssh.newServer()"
+        >
+          &#8644;
+        </button>
+        <button
+          class="mt-icon-btn"
+          title="Connect to a server (Ctrl+Shift+R)"
+          data-testid="library-quick-connect"
+          @click="ssh.quickConnectOpen = true"
+        >
+          &#9654;
         </button>
         <button
           class="mt-icon-btn"

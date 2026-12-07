@@ -151,7 +151,8 @@ const FENCE_LANGUAGE: Record<ScriptLanguage, string> = {
 const KIND_LABEL: Record<ItemKind, string> = {
   command: 'Command',
   snippet: 'Snippet',
-  script: 'Script'
+  script: 'Script',
+  server: 'SSH server'
 }
 
 function fence(body: string, language: string): string {

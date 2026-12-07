@@ -2,6 +2,8 @@ import type Database from 'better-sqlite3-multiple-ciphers'
 
 interface Migration {
   version: number
+  /** Rebuilds a table that others reference: foreign keys are checked after, not during. */
+  foreignKeysOff?: boolean
   up: (db: Database.Database) => void
 }
 
@@ -95,6 +97,75 @@ const migrations: Migration[] = [
       ]
       defaults.forEach(([id, name, color], i) => insert.run(id, name, color, i))
     }
+  },
+  {
+    // SSH servers become a fourth item kind, so they share folders, labels, tags
+    // and search. Their connection settings live in `servers`.
+    version: 2,
+    foreignKeysOff: true,
+    up: (db) => {
+      db.exec(`
+        CREATE TABLE items_v2 (
+          id           TEXT PRIMARY KEY,
+          kind         TEXT NOT NULL CHECK (kind IN ('command', 'snippet', 'script', 'server')),
+          folder_id    TEXT REFERENCES folders(id) ON DELETE CASCADE,
+          title        TEXT NOT NULL,
+          body         TEXT NOT NULL DEFAULT '',
+          description  TEXT NOT NULL DEFAULT '',
+          language     TEXT CHECK (language IN ('powershell', 'cmd', 'bash', 'sh', 'zsh')),
+          is_favorite  INTEGER NOT NULL DEFAULT 0,
+          use_count    INTEGER NOT NULL DEFAULT 0,
+          last_used_at INTEGER,
+          sort_order   INTEGER NOT NULL DEFAULT 0,
+          created_at   INTEGER NOT NULL,
+          updated_at   INTEGER NOT NULL
+        );
+        INSERT INTO items_v2 SELECT id, kind, folder_id, title, body, description, language,
+          is_favorite, use_count, last_used_at, sort_order, created_at, updated_at FROM items;
+        DROP TABLE items;
+        ALTER TABLE items_v2 RENAME TO items;
+        CREATE INDEX items_folder ON items(folder_id);
+
+        -- Passwords and key passphrases, encrypted with the OS keyring (Electron
+        -- safeStorage) until the master password arrives. Never sent to a renderer.
+        CREATE TABLE secrets (
+          id         TEXT PRIMARY KEY,
+          scheme     TEXT NOT NULL,
+          data       BLOB NOT NULL,
+          created_at INTEGER NOT NULL,
+          updated_at INTEGER NOT NULL
+        );
+
+        CREATE TABLE servers (
+          item_id         TEXT PRIMARY KEY REFERENCES items(id) ON DELETE CASCADE,
+          host            TEXT NOT NULL,
+          port            INTEGER NOT NULL DEFAULT 22,
+          username        TEXT NOT NULL,
+          auth_method     TEXT NOT NULL DEFAULT 'auto'
+                          CHECK (auth_method IN ('auto', 'key', 'agent', 'password')),
+          key_path        TEXT,
+          jump_server_id  TEXT REFERENCES items(id) ON DELETE SET NULL,
+          default_dir     TEXT NOT NULL DEFAULT '',
+          startup_command TEXT NOT NULL DEFAULT '',
+          secret_id       TEXT REFERENCES secrets(id) ON DELETE SET NULL
+        );
+        CREATE INDEX servers_jump ON servers(jump_server_id);
+        CREATE TRIGGER servers_drop_secret AFTER DELETE ON servers
+          WHEN OLD.secret_id IS NOT NULL
+          BEGIN DELETE FROM secrets WHERE id = OLD.secret_id; END;
+
+        -- Host keys seen and trusted (trust on first use).
+        CREATE TABLE known_hosts (
+          host          TEXT NOT NULL COLLATE NOCASE,
+          port          INTEGER NOT NULL,
+          key_type      TEXT NOT NULL,
+          key_data      TEXT NOT NULL,
+          fingerprint   TEXT NOT NULL,
+          first_seen_at INTEGER NOT NULL,
+          PRIMARY KEY (host, port, key_type)
+        );
+      `)
+    }
   }
 ]
 
@@ -109,9 +180,21 @@ export function migrate(db: Database.Database): void {
   }
   for (const migration of migrations) {
     if (migration.version <= current) continue
-    db.transaction(() => {
-      migration.up(db)
-      db.pragma(`user_version = ${migration.version}`)
-    })()
+    // PRAGMA foreign_keys is a no-op inside a transaction, so toggle it outside.
+    const restoreForeignKeys =
+      migration.foreignKeysOff && db.pragma('foreign_keys', { simple: true })
+    if (restoreForeignKeys) db.pragma('foreign_keys = OFF')
+    try {
+      db.transaction(() => {
+        migration.up(db)
+        const broken = db.pragma('foreign_key_check') as unknown[]
+        if (broken.length > 0) {
+          throw new Error(`Migration ${migration.version} left ${broken.length} broken references`)
+        }
+        db.pragma(`user_version = ${migration.version}`)
+      })()
+    } finally {
+      if (restoreForeignKeys) db.pragma('foreign_keys = ON')
+    }
   }
 }

@@ -9,8 +9,14 @@ import ItemEditor from './ItemEditor.vue'
 import LabelManager from './LabelManager.vue'
 import PlaceholderDialog from './PlaceholderDialog.vue'
 import PromptDialog from './PromptDialog.vue'
+import { useSshStore } from '../../stores/ssh'
+import QuickConnectDialog from '../ssh/QuickConnectDialog.vue'
+import RunOnServersDialog from '../ssh/RunOnServersDialog.vue'
+import ServerEditor from '../ssh/ServerEditor.vue'
+import SshConfigImportDialog from '../ssh/SshConfigImportDialog.vue'
 
 const library = useLibraryStore()
+const ssh = useSshStore()
 </script>
 
 <template>
@@ -18,6 +24,10 @@ const library = useLibraryStore()
   <ItemEditor v-if="library.editor" :key="library.editor.id ?? 'new'" />
   <ImportDialog v-if="library.importPreview" :key="library.importPreview.token" />
   <HistoryImportDialog v-if="library.history" />
+  <ServerEditor v-if="ssh.editor" :key="ssh.editor.id ?? 'new-server'" />
+  <QuickConnectDialog v-if="ssh.quickConnectOpen" />
+  <SshConfigImportDialog v-if="ssh.configPreview" />
+  <RunOnServersDialog v-if="ssh.runRequest" :key="ssh.runRequest.itemId" />
   <LabelManager v-if="library.labelManagerOpen" />
   <PlaceholderDialog v-if="library.placeholderRequest" :key="library.placeholderRequest.title" />
   <PromptDialog v-if="library.promptRequest" :key="library.promptRequest.title" />

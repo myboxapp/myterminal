@@ -78,6 +78,14 @@ function statusOf(status: string, exitCode: number | null): string {
           @drop="onDrop($event, index)"
         >
           <span class="tab__dot" :data-status="statusOf(tab.status, tab.exitCode)" />
+          <span
+            v-if="tab.ssh"
+            class="tab__ssh"
+            :style="tab.ssh.color ? { background: `var(--badge-${tab.ssh.color})` } : undefined"
+            title="SSH"
+            data-testid="tab-ssh"
+            >SSH</span
+          >
           <span class="tab__title">{{ tab.title }}</span>
           <span v-if="tab.unread > 0" class="tab__unread" aria-label="Unread output" />
           <button
@@ -150,6 +158,16 @@ function statusOf(status: string, exitCode: number | null): string {
 </template>
 
 <style scoped>
+.tab__ssh {
+  flex: 0 0 auto;
+  padding: 0 4px;
+  border-radius: 3px;
+  background: var(--text-muted);
+  color: #fff;
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 14px;
+}
 .pane {
   display: flex;
   flex-direction: column;

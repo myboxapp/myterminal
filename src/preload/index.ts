@@ -103,6 +103,16 @@ const api = {
     importCommands: (request: IpcRequest<'library:importCommands'>) =>
       invoke('library:importCommands', request),
     onChanged: (listener: Listener<'library:changed'>) => subscribe('library:changed', listener)
+  },
+  ssh: {
+    connect: (request: IpcRequest<'ssh:connect'>) => invoke('ssh:connect', request),
+    capabilities: () => invoke('ssh:capabilities', undefined),
+    getServer: (id: string) => invoke('ssh:getServer', { id }),
+    saveServer: (input: IpcRequest<'ssh:saveServer'>) => invoke('ssh:saveServer', input),
+    pickKeyFile: () => invoke('ssh:pickKeyFile', undefined),
+    forgetHostKeys: (serverId: string) => invoke('ssh:forgetHostKeys', { serverId }),
+    readConfig: () => invoke('ssh:readConfig', undefined),
+    importConfig: (request: IpcRequest<'ssh:importConfig'>) => invoke('ssh:importConfig', request)
   }
 } as const
 

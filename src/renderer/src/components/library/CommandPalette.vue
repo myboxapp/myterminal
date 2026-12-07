@@ -11,7 +11,7 @@ const selected = ref(0)
 const input = ref<HTMLInputElement | null>(null)
 const list = ref<HTMLElement | null>(null)
 
-const KIND_ICON = { command: '>_', snippet: '{ }', script: '#!' } as const
+const KIND_ICON = { command: '>_', snippet: '{ }', script: '#!', server: '⇄' } as const
 const current = computed(() => results.value[selected.value])
 
 let seq = 0
@@ -216,6 +216,9 @@ onMounted(() => {
 }
 .palette__icon[data-kind='script'] {
   color: var(--badge-purple);
+}
+.palette__icon[data-kind='server'] {
+  color: var(--badge-teal);
 }
 .palette__main {
   display: flex;

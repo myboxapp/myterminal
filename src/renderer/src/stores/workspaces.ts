@@ -16,6 +16,7 @@ import {
   type LayoutNode,
   type PaneNode,
   type SplitDirection,
+  type SshTabInfo,
   type TabState
 } from '@shared/layout'
 import { newId } from '../lib/ids'
@@ -54,7 +55,9 @@ export const useWorkspaceStore = defineStore('workspaces', () => {
         window.api.pty.resize(sessionId, cols, rows)
         if (sessionId === activeTab.value?.sessionId) terminalSize.value = { cols, rows }
       },
-      onTitle: (sessionId, title) => updateTab(sessionId, (tab) => ({ ...tab, title })),
+      // SSH tabs keep the server's name; remote prompts often set noisy titles.
+      onTitle: (sessionId, title) =>
+        updateTab(sessionId, (tab) => (tab.ssh ? tab : { ...tab, title })),
       onFocus: (sessionId) => {
         const ws = workspaceBySession(sessionId)
         const pane = ws && findPaneByTab(ws.root, tabBySession(sessionId)?.id ?? '')
@@ -132,6 +135,10 @@ export const useWorkspaceStore = defineStore('workspaces', () => {
   window.api.pty.onExit(({ sessionId, exitCode }) => {
     const tab = tabBySession(sessionId)
     if (!tab) return
+    if (tab.ssh) {
+      onSshExit(tab, exitCode)
+      return
+    }
     if (exitCode === 0) {
       // A clean `exit` closes the tab, like most terminals.
       closeTab(tab.id)
@@ -143,6 +150,25 @@ export const useWorkspaceStore = defineStore('workspaces', () => {
       `\r\n\x1b[90m[Process exited with code ${exitCode}. Press Enter to restart, Ctrl+Shift+W to close.]\x1b[0m\r\n`
     )
   })
+
+  function onSshExit(tab: TabState, exitCode: number): void {
+    const ran = tab.ssh?.run
+    if (exitCode === 0 && !ran) {
+      closeTab(tab.id) // `exit` in the remote shell closes the tab, like a local one
+      return
+    }
+    // A finished command keeps its output on screen; Enter then opens a shell there.
+    updateTab(tab.sessionId, (t) => ({
+      ...t,
+      status: 'exited',
+      exitCode,
+      ssh: t.ssh ? { ...t.ssh, run: undefined } : t.ssh
+    }))
+    const hint = ran
+      ? `Press Enter to open a shell on ${tab.title}, Ctrl+Shift+W to close.`
+      : 'Disconnected. Press Enter to reconnect, Ctrl+Shift+W to close.'
+    registry.write(tab.sessionId, `\r\n\x1b[90m[${hint}]\x1b[0m\r\n`)
+  }
 
   // ---- tabs ----------------------------------------------------------------
 
@@ -166,7 +192,28 @@ export const useWorkspaceStore = defineStore('workspaces', () => {
   /** Input to send once a new session's shell has printed its first output (its prompt). */
   const pendingInput = new Map<string, string>()
 
+  async function startSsh(tab: TabState, ssh: SshTabInfo): Promise<void> {
+    const handle = registry.create(tab.sessionId)
+    // Plain copies: Vue proxies can't cross the context bridge.
+    const result = await window.api.ssh.connect({
+      sessionId: tab.sessionId,
+      target: JSON.parse(JSON.stringify(ssh.target)) as SshTabInfo['target'],
+      cols: Math.max(handle.term.cols, 2),
+      rows: Math.max(handle.term.rows, 1),
+      ...(ssh.run ? { run: { title: ssh.run.title, command: ssh.run.command } } : {})
+    })
+    if (result.ok) {
+      updateTab(tab.sessionId, (t) => ({ ...t, status: 'running', exitCode: null }))
+      registry.fit(tab.sessionId)
+      window.api.pty.resize(tab.sessionId, handle.term.cols, handle.term.rows)
+    } else {
+      updateTab(tab.sessionId, (t) => ({ ...t, status: 'exited', exitCode: -1 }))
+      registry.write(tab.sessionId, `\x1b[31mCould not connect: ${result.error.message}\x1b[0m\r\n`)
+    }
+  }
+
   async function startSession(tab: TabState): Promise<void> {
+    if (tab.ssh) return startSsh(tab, tab.ssh)
     const handle = registry.create(tab.sessionId)
     const result = await window.api.pty.create({
       sessionId: tab.sessionId,
@@ -215,6 +262,57 @@ export const useWorkspaceStore = defineStore('workspaces', () => {
     }))
     ws.focusedPaneId = targetId
     void startSession(tab)
+  }
+
+  /** Opens an SSH tab in a pane (the focused one by default). Returns its session id. */
+  function newSshTab(
+    ssh: SshTabInfo,
+    title: string,
+    options: { paneId?: string; workspaceId?: string; activate?: boolean } = {}
+  ): string | null {
+    const ws = options.workspaceId
+      ? workspaces.value.find((w) => w.id === options.workspaceId)
+      : activeWorkspace.value
+    if (!ws) return null
+    const targetId = options.paneId ?? ws.focusedPaneId
+    const tab: TabState = {
+      id: newId('tab'),
+      sessionId: newId('ssh'),
+      profileId: null,
+      title,
+      status: 'starting',
+      exitCode: null,
+      unread: 0,
+      ssh
+    }
+    ws.root = updatePane(ws.root, targetId, (p) => ({
+      ...p,
+      tabs: [...p.tabs, tab],
+      activeTabId: options.activate === false && p.activeTabId ? p.activeTabId : tab.id
+    }))
+    ws.focusedPaneId = targetId
+    void startSession(tab)
+    return tab.sessionId
+  }
+
+  /** A new workspace whose first pane holds one SSH tab per entry (for "run on servers"). */
+  function newSshWorkspace(name: string, tabs: { ssh: SshTabInfo; title: string }[]): void {
+    const [first, ...rest] = tabs
+    if (!first) return
+    workspaceCounter += 1
+    const pane = createPane(newId('pane'), [])
+    const ws: Workspace = {
+      id: newId('ws'),
+      name: name.slice(0, 64),
+      root: pane,
+      focusedPaneId: pane.id
+    }
+    workspaces.value.push(ws)
+    activeWorkspaceId.value = ws.id
+    newSshTab(first.ssh, first.title, { workspaceId: ws.id, paneId: pane.id })
+    for (const t of rest) {
+      newSshTab(t.ssh, t.title, { workspaceId: ws.id, paneId: pane.id, activate: false })
+    }
   }
 
   function activateTab(paneId: string, tabId: string): void {
@@ -296,7 +394,15 @@ export const useWorkspaceStore = defineStore('workspaces', () => {
     const current = focusedPane.value
     if (!ws || !current) return
     const currentTab = current.tabs.find((t) => t.id === current.activeTabId)
-    const tab = makeTab(currentTab?.profileId ?? null)
+    // Splitting an SSH tab opens another session to the same server.
+    const tab: TabState = currentTab?.ssh
+      ? {
+          ...makeTab(null),
+          sessionId: newId('ssh'),
+          title: currentTab.title,
+          ssh: { target: currentTab.ssh.target, color: currentTab.ssh.color }
+        }
+      : makeTab(currentTab?.profileId ?? null)
     const pane = createPane(newId('pane'), [tab])
     ws.root = splitPane(ws.root, current.id, direction, pane, newId('split'))
     ws.focusedPaneId = pane.id
@@ -506,6 +612,8 @@ export const useWorkspaceStore = defineStore('workspaces', () => {
     // actions
     init,
     newTab,
+    newSshTab,
+    newSshWorkspace,
     activateTab,
     cycleTab,
     closeTab,

@@ -7,7 +7,7 @@ import LibBadge from './LibBadge.vue'
 const props = defineProps<{ item: ItemSummary; depth?: number; showPath?: boolean }>()
 const library = useLibraryStore()
 
-const KIND_ICON = { command: '>_', snippet: '{ }', script: '#!' } as const
+const KIND_ICON = { command: '>_', snippet: '{ }', script: '#!', server: '⇄' } as const
 const labels = computed(() =>
   props.item.labelIds.map((id) => library.labelById.get(id)).filter((l) => !!l)
 )
@@ -20,7 +20,9 @@ const tooltip = computed(() => {
       ? 'Double-click to paste'
       : props.item.kind === 'script'
         ? 'Double-click to run in a new tab'
-        : 'Double-click to run'
+        : props.item.kind === 'server'
+          ? 'Double-click to connect'
+          : 'Double-click to run'
   return `${props.item.preview}\n\n${action}. Right-click for more.`
 })
 
@@ -72,7 +74,7 @@ function onDragStart(event: DragEvent): void {
     </span>
     <button
       class="item__run mt-icon-btn"
-      :title="item.kind === 'snippet' ? 'Paste' : 'Run'"
+      :title="item.kind === 'snippet' ? 'Paste' : item.kind === 'server' ? 'Connect' : 'Run'"
       @click.stop="library.runItem(item.id)"
       @dblclick.stop
     >
@@ -116,6 +118,9 @@ function onDragStart(event: DragEvent): void {
 }
 .item__icon[data-kind='script'] {
   color: var(--badge-purple);
+}
+.item__icon[data-kind='server'] {
+  color: var(--badge-teal);
 }
 .item__main {
   display: flex;

@@ -16,9 +16,13 @@ export const BADGE_COLORS = [
 export type BadgeColor = (typeof BADGE_COLORS)[number]
 export const badgeColorSchema = z.enum(BADGE_COLORS)
 
-export const ITEM_KINDS = ['command', 'snippet', 'script'] as const
+export const ITEM_KINDS = ['command', 'snippet', 'script', 'server'] as const
 export type ItemKind = (typeof ITEM_KINDS)[number]
 export const itemKindSchema = z.enum(ITEM_KINDS)
+
+/** Kinds edited in the item editor. Servers have their own editor (see `shared/ssh.ts`). */
+export const TEXT_ITEM_KINDS = ['command', 'snippet', 'script'] as const
+export type TextItemKind = (typeof TEXT_ITEM_KINDS)[number]
 
 /** Script languages, matching the shells MyTerminal runs (see shell profiles). */
 export const SCRIPT_LANGUAGES = ['powershell', 'cmd', 'bash', 'sh', 'zsh'] as const
@@ -143,7 +147,11 @@ const KIND_ALIASES: Record<string, ItemKind> = {
   snippet: 'snippet',
   snippets: 'snippet',
   script: 'script',
-  scripts: 'script'
+  scripts: 'script',
+  server: 'server',
+  servers: 'server',
+  host: 'server',
+  ssh: 'server'
 }
 
 /**

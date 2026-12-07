@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { defaultTagColor, ITEM_KINDS, SCRIPT_LANGUAGES, type ItemKind } from '@shared/library'
+import { defaultTagColor, SCRIPT_LANGUAGES, TEXT_ITEM_KINDS, type ItemKind } from '@shared/library'
 import { findPlaceholders } from '@shared/placeholders'
 import { useLibraryStore, type ItemDraft } from '../../stores/library'
 import { useWorkspaceStore } from '../../stores/workspaces'
@@ -18,7 +18,8 @@ const PLACEHOLDER_EXAMPLE = '{{name}} or {{name:default}}'
 const KIND_HELP: Record<ItemKind, string> = {
   command: 'Runs in the current tab',
   snippet: 'Pasted without pressing Enter',
-  script: 'Runs in a new tab of its shell'
+  script: 'Runs in a new tab of its shell',
+  server: 'An SSH server'
 }
 
 const folderOptions = computed(() =>
@@ -116,7 +117,7 @@ onMounted(() => {
 
       <div class="kinds" role="radiogroup" aria-label="Type">
         <button
-          v-for="kind in ITEM_KINDS"
+          v-for="kind in TEXT_ITEM_KINDS"
           :key="kind"
           type="button"
           role="radio"
