@@ -41,14 +41,45 @@ export const IPC_CHANNELS = [
   'ssh:pickKeyFile',
   'ssh:forgetHostKeys',
   'ssh:readConfig',
-  'ssh:importConfig'
+  'ssh:importConfig',
+  'sftp:list',
+  'sftp:mkdir',
+  'sftp:rename',
+  'sftp:delete',
+  'sftp:chmod',
+  'sftp:upload',
+  'sftp:download',
+  'sftp:cancel',
+  'sftp:transfers',
+  'tunnel:listSaved',
+  'tunnel:save',
+  'tunnel:delete',
+  'tunnel:list',
+  'tunnel:start',
+  'tunnel:stop',
+  'security:status',
+  'security:unlock',
+  'security:lock',
+  'security:enable',
+  'security:change',
+  'security:disable',
+  'security:setRemember',
+  'security:updateSettings'
 ] as const
 
 /** Fire-and-forget channels (renderer sends, main validates, no reply). */
 export const IPC_SEND_CHANNELS = ['pty:write', 'pty:resize'] as const
 
 /** Events pushed from main to the renderer. */
-export const IPC_EVENT_CHANNELS = ['pty:data', 'pty:exit', 'library:changed'] as const
+export const IPC_EVENT_CHANNELS = [
+  'pty:data',
+  'pty:exit',
+  'library:changed',
+  'ssh:ready',
+  'sftp:transfer',
+  'tunnel:status',
+  'security:changed'
+] as const
 
 export type IpcChannelName = (typeof IPC_CHANNELS)[number]
 export type IpcSendChannelName = (typeof IPC_SEND_CHANNELS)[number]

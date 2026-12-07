@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ChevronDown, Columns2, Plus, Rows2, X } from '@lucide/vue'
 import { computed, ref } from 'vue'
 import type { PaneNode } from '@shared/layout'
 import { useWorkspaceStore } from '../stores/workspaces'
@@ -93,7 +94,7 @@ function statusOf(status: string, exitCode: number | null): string {
             title="Close tab (Ctrl+Shift+W)"
             @click.stop="store.closeTab(tab.id)"
           >
-            &times;
+            <X :size="12" />
           </button>
         </div>
         <div
@@ -109,7 +110,7 @@ function statusOf(status: string, exitCode: number | null): string {
           data-testid="new-tab"
           @click="store.newTab(pane.id)"
         >
-          +
+          <Plus :size="16" />
         </button>
         <div class="profiles">
           <button
@@ -117,7 +118,7 @@ function statusOf(status: string, exitCode: number | null): string {
             title="New tab with shell..."
             @click="showProfiles = !showProfiles"
           >
-            &#8964;
+            <ChevronDown :size="16" />
           </button>
           <ul v-if="showProfiles" class="profiles__menu" @mouseleave="showProfiles = false">
             <li v-for="profile in store.profiles" :key="profile.id">
@@ -132,10 +133,10 @@ function statusOf(status: string, exitCode: number | null): string {
           title="Split right (Ctrl+Shift+D)"
           @click="store.split('horizontal')"
         >
-          &#9707;
+          <Columns2 :size="15" />
         </button>
         <button class="icon-btn" title="Split down (Ctrl+Shift+E)" @click="store.split('vertical')">
-          &#8863;
+          <Rows2 :size="15" />
         </button>
       </div>
     </div>

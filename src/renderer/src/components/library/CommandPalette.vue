@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { Braces, FileCode, Server, SquareTerminal, Star } from '@lucide/vue'
 import { computed, nextTick, onMounted, ref, shallowRef, watch } from 'vue'
 import type { ItemSummary } from '@shared/library'
 import { useLibraryStore, type RunMode } from '../../stores/library'
@@ -11,7 +12,12 @@ const selected = ref(0)
 const input = ref<HTMLInputElement | null>(null)
 const list = ref<HTMLElement | null>(null)
 
-const KIND_ICON = { command: '>_', snippet: '{ }', script: '#!', server: '⇄' } as const
+const KIND_ICON = {
+  command: SquareTerminal,
+  snippet: Braces,
+  script: FileCode,
+  server: Server
+} as const
 const current = computed(() => results.value[selected.value])
 
 let seq = 0
@@ -112,10 +118,14 @@ onMounted(() => {
           @mousemove="selected = i"
           @click="choose(item, 'auto')"
         >
-          <span class="palette__icon" :data-kind="item.kind">{{ KIND_ICON[item.kind] }}</span>
+          <span class="palette__icon" :data-kind="item.kind"
+            ><component :is="KIND_ICON[item.kind]" :size="14"
+          /></span>
           <span class="palette__main">
             <span class="palette__title">
-              <span v-if="item.isFavorite" class="palette__star">&#9733;</span>
+              <span v-if="item.isFavorite" class="palette__star"
+                ><Star :size="11" fill="currentColor"
+              /></span>
               {{ item.title }}
               <span v-if="item.folderId" class="palette__path">
                 {{ library.folderPath(item.folderId) }}

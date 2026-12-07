@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { X } from '@lucide/vue'
 import { SHORTCUT_HELP } from '../lib/shortcuts'
 
 const emit = defineEmits<{ close: [] }>()
@@ -9,7 +10,7 @@ const emit = defineEmits<{ close: [] }>()
     <div class="dialog" role="dialog" aria-label="Keyboard shortcuts">
       <header class="dialog__header">
         <h2>Keyboard shortcuts</h2>
-        <button class="dialog__close" title="Close" @click="emit('close')">&times;</button>
+        <button class="dialog__close" title="Close" @click="emit('close')"><X :size="16" /></button>
       </header>
       <table>
         <tbody>

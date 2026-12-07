@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer } from 'electron'
+import { contextBridge, ipcRenderer, webUtils } from 'electron'
 // Type-only imports: zod schemas stay in main, the preload bundles no runtime deps.
 import type {
   IpcChannel,
@@ -112,7 +112,50 @@ const api = {
     pickKeyFile: () => invoke('ssh:pickKeyFile', undefined),
     forgetHostKeys: (serverId: string) => invoke('ssh:forgetHostKeys', { serverId }),
     readConfig: () => invoke('ssh:readConfig', undefined),
-    importConfig: (request: IpcRequest<'ssh:importConfig'>) => invoke('ssh:importConfig', request)
+    importConfig: (request: IpcRequest<'ssh:importConfig'>) => invoke('ssh:importConfig', request),
+    onReady: (listener: Listener<'ssh:ready'>) => subscribe('ssh:ready', listener)
+  },
+  sftp: {
+    list: (sessionId: string, path?: string) =>
+      invoke('sftp:list', path === undefined ? { sessionId } : { sessionId, path }),
+    mkdir: (sessionId: string, dir: string, name: string) =>
+      invoke('sftp:mkdir', { sessionId, dir, name }),
+    rename: (sessionId: string, path: string, newName: string) =>
+      invoke('sftp:rename', { sessionId, path, newName }),
+    delete: (sessionId: string, paths: string[]) => invoke('sftp:delete', { sessionId, paths }),
+    chmod: (sessionId: string, path: string, mode: number) =>
+      invoke('sftp:chmod', { sessionId, path, mode }),
+    upload: (request: IpcRequest<'sftp:upload'>) => invoke('sftp:upload', request),
+    download: (sessionId: string, paths: string[]) => invoke('sftp:download', { sessionId, paths }),
+    cancel: (sessionId: string, transferId: string) =>
+      invoke('sftp:cancel', { sessionId, transferId }),
+    transfers: () => invoke('sftp:transfers', undefined),
+    /** Local path of a file dropped on the page (Electron no longer exposes File.path). */
+    pathForFile: (file: File) => webUtils.getPathForFile(file),
+    onTransfer: (listener: Listener<'sftp:transfer'>) => subscribe('sftp:transfer', listener)
+  },
+  tunnels: {
+    listSaved: (serverId: string) => invoke('tunnel:listSaved', { serverId }),
+    save: (input: IpcRequest<'tunnel:save'>) => invoke('tunnel:save', input),
+    delete: (id: string) => invoke('tunnel:delete', { id }),
+    list: (sessionId: string) => invoke('tunnel:list', { sessionId }),
+    start: (request: IpcRequest<'tunnel:start'>) => invoke('tunnel:start', request),
+    stop: (sessionId: string, key: string) => invoke('tunnel:stop', { sessionId, key }),
+    onStatus: (listener: Listener<'tunnel:status'>) => subscribe('tunnel:status', listener)
+  },
+  security: {
+    status: () => invoke('security:status', undefined),
+    unlock: (password: string, remember: boolean) =>
+      invoke('security:unlock', { password, remember }),
+    lock: () => invoke('security:lock', undefined),
+    enable: (password: string, remember: boolean) =>
+      invoke('security:enable', { password, remember }),
+    change: (current: string, next: string) => invoke('security:change', { current, next }),
+    disable: (current: string) => invoke('security:disable', { current }),
+    setRemember: (remember: boolean) => invoke('security:setRemember', { remember }),
+    updateSettings: (settings: IpcRequest<'security:updateSettings'>) =>
+      invoke('security:updateSettings', settings),
+    onChanged: (listener: Listener<'security:changed'>) => subscribe('security:changed', listener)
   }
 } as const
 

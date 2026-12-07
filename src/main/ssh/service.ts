@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs'
 import { access, readFile } from 'node:fs/promises'
 import { homedir, userInfo } from 'node:os'
 import { join } from 'node:path'
-import { BrowserWindow, dialog, safeStorage } from 'electron'
+import { BrowserWindow, dialog } from 'electron'
 import {
   DEFAULT_SSH_PORT,
   MAX_JUMP_HOPS,
@@ -16,6 +16,7 @@ import { emit, handle } from '../ipc'
 import { changed, libraryDb, libraryRepository } from '../library/service'
 import type { SealedSecret } from '../library/repository'
 import { isTrustedSender } from '../security'
+import { vault } from '../vault/service'
 import { parseSshConfig, type ConfigHost } from './config'
 import { KnownHosts, matchesOpenSshKnownHosts, readOpenSshKnownHosts } from './known-hosts'
 import { SshManager } from './manager'
@@ -28,31 +29,9 @@ const { Client } = ssh2
 const WINDOWS_AGENT_PIPE = '\\\\.\\pipe\\openssh-ssh-agent'
 const DEFAULT_KEYS = ['id_ed25519', 'id_ecdsa', 'id_rsa']
 
-const SECRET_SCHEME = 'safeStorage'
-
-/**
- * Saved passwords are encrypted with the OS keyring through Electron's
- * safeStorage. On Linux without a keyring, Electron falls back to a fixed
- * key ("basic_text"), which is no protection, so saving is refused there.
- */
-async function canSaveSecrets(): Promise<boolean> {
-  if (!(await safeStorage.isAsyncEncryptionAvailable())) return false
-  return !(process.platform === 'linux' && safeStorage.getSelectedStorageBackend() === 'basic_text')
-}
-
-async function seal(text: string): Promise<SealedSecret | null> {
-  if (!(await canSaveSecrets())) return null
-  return { scheme: SECRET_SCHEME, data: await safeStorage.encryptStringAsync(text) }
-}
-
-async function unseal(sealed: SealedSecret | null): Promise<string | null> {
-  if (!sealed || sealed.scheme !== SECRET_SCHEME) return null
-  try {
-    return (await safeStorage.decryptStringAsync(sealed.data)).result
-  } catch {
-    return null // e.g. the keyring changed; the user is asked instead.
-  }
-}
+const canSaveSecrets = (): boolean => vault().canSaveSecrets()
+const seal = (text: string) => vault().seal(text)
+const unseal = (sealed: SealedSecret | null) => vault().unseal(sealed)
 
 function expandPath(path: string): string {
   if (path === '~') return homedir()
@@ -70,10 +49,9 @@ function agents(): string[] {
   return list
 }
 
-let knownHosts: KnownHosts | null = null
+/** Built on each use: the database closes and reopens with the master password lock. */
 function hostKeys(): KnownHosts {
-  knownHosts ??= new KnownHosts(libraryDb())
-  return knownHosts
+  return new KnownHosts(libraryDb())
 }
 
 export const sshManager = new SshManager({
@@ -181,6 +159,7 @@ export function registerSshHandlers(): void {
       sshManager.create({
         sessionId,
         hops,
+        ...('serverId' in target ? { serverId: target.serverId } : {}),
         cols,
         rows,
         ...(run ? { run } : {}),
@@ -198,7 +177,7 @@ export function registerSshHandlers(): void {
 
   handle(
     'ssh:capabilities',
-    async () => ({ canSaveSecrets: await canSaveSecrets(), platform: process.platform }),
+    () => ({ canSaveSecrets: canSaveSecrets(), platform: process.platform }),
     isTrustedSender
   )
 

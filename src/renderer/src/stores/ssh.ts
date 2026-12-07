@@ -288,7 +288,16 @@ export const useSshStore = defineStore('ssh', () => {
     void window.api.library.markUsed(request.itemId)
   }
 
+  /** Closes server dialogs when the library locks. */
+  function closeDialogs(): void {
+    editor.value = null
+    quickConnectOpen.value = false
+    configPreview.value = null
+    runRequest.value = null
+  }
+
   return {
+    closeDialogs,
     editor,
     quickConnectOpen,
     configPreview,

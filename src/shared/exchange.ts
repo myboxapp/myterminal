@@ -7,6 +7,7 @@ import {
   type ItemKind,
   type ScriptLanguage
 } from './library'
+import { forwardSpecSchema } from './remote'
 import { serverSettingsSchema } from './ssh'
 
 /**
@@ -44,7 +45,18 @@ export const exportItemSchema = z.object({
   createdAt: z.number().int().nonnegative(),
   updatedAt: z.number().int().nonnegative(),
   /** Connection settings, for kind "server". Passwords are never exported. */
-  server: serverSettingsSchema.optional()
+  server: serverSettingsSchema.optional(),
+  /** Saved port forwards, for kind "server". */
+  forwards: z
+    .array(
+      z.object({
+        name: z.string().max(100).default(''),
+        spec: forwardSpecSchema,
+        autoStart: z.boolean().default(false)
+      })
+    )
+    .max(100)
+    .optional()
 })
 export type ExportItem = z.infer<typeof exportItemSchema>
 

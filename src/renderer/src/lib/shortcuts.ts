@@ -24,7 +24,9 @@ export type ShortcutAction =
   | { type: 'palette' }
   | { type: 'saveSelection' }
   | { type: 'focusLibrary' }
+  | { type: 'toggleRemotePanel' }
   | { type: 'quickConnect' }
+  | { type: 'lock' }
 
 export interface KeyLike {
   key: string
@@ -52,7 +54,9 @@ export const SHORTCUT_HELP: { keys: string; label: string }[] = [
   { keys: 'Ctrl+Shift+P', label: 'Command palette (search the library)' },
   { keys: 'Ctrl+Shift+L', label: 'Search the library in the sidebar' },
   { keys: 'Ctrl+Shift+S', label: 'Save selection (or a new item) to the library' },
-  { keys: 'Ctrl+Shift+R', label: 'Connect to a server (SSH quick connect)' }
+  { keys: 'Ctrl+Shift+R', label: 'Connect to a server (SSH quick connect)' },
+  { keys: 'Ctrl+Shift+U', label: 'Files (SFTP) and tunnels of the SSH tab' },
+  { keys: 'Ctrl+Shift+K', label: 'Lock the library (with a master password)' }
 ]
 
 export function matchShortcut(e: KeyLike): ShortcutAction | null {
@@ -91,8 +95,12 @@ export function matchShortcut(e: KeyLike): ShortcutAction | null {
         return { type: 'saveSelection' }
       case 'KeyL':
         return { type: 'focusLibrary' }
+      case 'KeyU':
+        return { type: 'toggleRemotePanel' }
       case 'KeyR':
         return { type: 'quickConnect' }
+      case 'KeyK':
+        return { type: 'lock' }
     }
   }
 

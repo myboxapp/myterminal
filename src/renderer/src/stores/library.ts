@@ -141,6 +141,24 @@ export const useLibraryStore = defineStore('library', () => {
     if (searching.value) await runSearch()
   }
 
+  /** Forgets the library in this window (it was locked) and closes what shows it. */
+  function clear(): void {
+    folders.value = []
+    labels.value = []
+    tags.value = []
+    items.value = []
+    results.value = null
+    loaded.value = false
+    editor.value = null
+    labelManagerOpen.value = false
+    paletteOpen.value = false
+    importPreview.value = null
+    history.value = null
+    placeholderRequest.value?.resolve(null)
+    promptRequest.value?.resolve(null)
+    confirmRequest.value?.resolve(false)
+  }
+
   let unsubscribe: (() => void) | null = null
   async function init(): Promise<void> {
     unsubscribe ??= window.api.library.onChanged(() => void refresh())
@@ -703,6 +721,7 @@ export const useLibraryStore = defineStore('library', () => {
   }
 
   return {
+    clear,
     // data
     folders,
     labels,
@@ -742,6 +761,8 @@ export const useLibraryStore = defineStore('library', () => {
     notice,
     openMenu,
     closeMenu,
+    prompt,
+    confirm,
     // actions
     init,
     refresh,

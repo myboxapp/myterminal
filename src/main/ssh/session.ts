@@ -51,6 +51,8 @@ export interface SshDeps {
   }
   /** Ends the session's lifetime in the manager. */
   onClosed(sessionId: string): void
+  /** The shell (or command) is up; the target connection can carry SFTP and tunnels. */
+  onReady?(sessionId: string): void
 }
 
 export interface SessionOptions {
@@ -62,6 +64,8 @@ export interface SessionOptions {
   sink: SessionSink
   /** Run this command instead of a login shell. */
   run?: { title: string; command: string }
+  /** The saved server this session connects to (absent for quick connect). */
+  serverId?: string
 }
 
 /** OpenSSH exits with 255 when the connection itself fails. */
@@ -94,6 +98,9 @@ interface AuthAttempt {
 export class SshSession {
   readonly id: string
   readonly sink: SessionSink
+  readonly serverId: string | null
+  /** The connection to the target server, once the shell is open. */
+  connection: Client | null = null
   private readonly hops: Hop[]
   private readonly reader: LineReader
   private readonly clients: Client[] = []
@@ -110,11 +117,17 @@ export class SshSession {
   ) {
     this.id = options.sessionId
     this.sink = options.sink
+    this.serverId = options.serverId ?? null
     this.hops = options.hops
     this.cols = options.cols
     this.rows = options.rows
     this.reader = new LineReader((text) => this.print(text))
     void this.start(options.run)
+  }
+
+  /** user@host of the target, for titles and messages. */
+  get targetLabel(): string {
+    return (this.hops.at(-1) as Hop).label
   }
 
   // ---- terminal I/O ------------------------------------------------------------
@@ -155,6 +168,9 @@ export class SshSession {
       const client = await this.connectChain()
       if (run) await this.runCommand(client, run)
       else await this.openShell(client)
+      if (this.closed) return
+      this.connection = client
+      this.deps.onReady?.(this.id)
     } catch (error) {
       this.fail(error)
     }
@@ -172,6 +188,7 @@ export class SshSession {
     if (this.closed) return
     this.reader.cancel()
     this.closed = true
+    this.connection = null
     try {
       this.channel?.close()
     } catch {

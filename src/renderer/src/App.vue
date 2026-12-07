@@ -10,11 +10,19 @@ import LayoutNodeView from './components/LayoutNodeView.vue'
 import StatusBar from './components/StatusBar.vue'
 import ShortcutHelp from './components/ShortcutHelp.vue'
 import LibraryDialogs from './components/library/LibraryDialogs.vue'
+import RemotePanel from './components/remote/RemotePanel.vue'
+import { useRemoteStore } from './stores/remote'
+import { useSecurityStore } from './stores/security'
+import LockScreen from './components/security/LockScreen.vue'
+import SecurityDialog from './components/security/SecurityDialog.vue'
 
 const app = useAppStore()
 const store = useWorkspaceStore()
 const library = useLibraryStore()
 const ssh = useSshStore()
+const remote = useRemoteStore()
+const security = useSecurityStore()
+const locked = computed(() => security.status?.state === 'locked')
 
 const dialogOpen = computed(
   () =>
@@ -29,7 +37,8 @@ const dialogOpen = computed(
     !!ssh.editor ||
     ssh.quickConnectOpen ||
     !!ssh.configPreview ||
-    !!ssh.runRequest
+    !!ssh.runRequest ||
+    security.dialogOpen
 )
 // Give the keyboard back to the terminal when the last dialog closes.
 watch(dialogOpen, (open) => {
@@ -88,10 +97,18 @@ function run(action: ShortcutAction): void {
     case 'quickConnect':
       ssh.quickConnectOpen = !ssh.quickConnectOpen
       return
+    case 'toggleRemotePanel':
+      return remote.togglePanel()
+    case 'lock':
+      if (security.status?.state === 'unlocked') void security.lock()
+      else security.dialogOpen = true
+      return
   }
 }
 
 function onKeydown(event: KeyboardEvent): void {
+  // While locked only the lock screen takes keys (terminals keep running underneath).
+  if (locked.value) return
   if (event.key === 'Escape' && showHelp.value) {
     showHelp.value = false
     return
@@ -107,9 +124,11 @@ onMounted(async () => {
   // Capture phase: app shortcuts win before xterm sees the key.
   window.addEventListener('keydown', onKeydown, true)
   await app.load()
+  await security.load()
   await store.init()
-  await library.init()
+  if (!locked.value) await library.init()
   await ssh.init()
+  remote.init()
   if (app.info?.testMode) {
     ;(window as unknown as { __myterminal: unknown }).__myterminal = {
       activeBufferText: () =>
@@ -118,11 +137,33 @@ onMounted(async () => {
     }
   }
 })
+/** Locking hides the library in every window; unlocking loads it again. */
+watch(
+  () => security.status?.state,
+  (next, prev) => {
+    if (!next || !prev) return
+    if (next === 'locked') {
+      showHelp.value = false
+      security.dialogOpen = false
+      library.clear()
+      ssh.closeDialogs()
+    } else if (prev === 'locked') {
+      void library.init()
+      const sessionId = store.activeTab?.sessionId
+      if (sessionId) requestAnimationFrame(() => store.registry.focus(sessionId))
+    }
+    void ssh.init() // whether passwords can be saved depends on the lock
+  }
+)
+
 onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown, true))
 </script>
 
 <template>
-  <div class="shell" :class="{ 'shell--no-sidebar': !app.sidebarVisible }">
+  <div
+    class="shell"
+    :class="{ 'shell--no-sidebar': !app.sidebarVisible, 'shell--panel': remote.panelOpen }"
+  >
     <WorkspaceSidebar v-if="app.sidebarVisible" class="shell__sidebar" />
     <main class="shell__main">
       <div
@@ -139,9 +180,12 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown, true))
         />
       </div>
     </main>
+    <RemotePanel v-if="remote.panelOpen" class="shell__panel" />
     <StatusBar class="shell__status" @help="showHelp = true" />
     <ShortcutHelp v-if="showHelp" @close="showHelp = false" />
     <LibraryDialogs />
+    <SecurityDialog v-if="security.dialogOpen && !locked" />
+    <LockScreen v-if="locked" />
   </div>
 </template>
 
@@ -160,6 +204,21 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown, true))
   grid-template-areas:
     'main'
     'status';
+}
+.shell--panel {
+  grid-template-columns: var(--sidebar-width) 1fr var(--panel-width);
+  grid-template-areas:
+    'sidebar main panel'
+    'status status status';
+}
+.shell--panel.shell--no-sidebar {
+  grid-template-columns: 1fr var(--panel-width);
+  grid-template-areas:
+    'main panel'
+    'status status';
+}
+.shell__panel {
+  grid-area: panel;
 }
 .shell__sidebar {
   grid-area: sidebar;
