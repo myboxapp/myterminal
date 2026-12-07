@@ -142,6 +142,20 @@ const api = {
     start: (request: IpcRequest<'tunnel:start'>) => invoke('tunnel:start', request),
     stop: (sessionId: string, key: string) => invoke('tunnel:stop', { sessionId, key }),
     onStatus: (listener: Listener<'tunnel:status'>) => subscribe('tunnel:status', listener)
+  },
+  security: {
+    status: () => invoke('security:status', undefined),
+    unlock: (password: string, remember: boolean) =>
+      invoke('security:unlock', { password, remember }),
+    lock: () => invoke('security:lock', undefined),
+    enable: (password: string, remember: boolean) =>
+      invoke('security:enable', { password, remember }),
+    change: (current: string, next: string) => invoke('security:change', { current, next }),
+    disable: (current: string) => invoke('security:disable', { current }),
+    setRemember: (remember: boolean) => invoke('security:setRemember', { remember }),
+    updateSettings: (settings: IpcRequest<'security:updateSettings'>) =>
+      invoke('security:updateSettings', settings),
+    onChanged: (listener: Listener<'security:changed'>) => subscribe('security:changed', listener)
   }
 } as const
 

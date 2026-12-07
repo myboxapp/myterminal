@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { Play, Server } from '@lucide/vue'
 import { computed, onMounted, ref } from 'vue'
 import { serverAddress } from '@shared/ssh'
 import { useLibraryStore } from '../../stores/library'
@@ -102,7 +103,7 @@ onMounted(() => input.value?.focus())
           @mouseenter="selected = i"
           @click="choose(i)"
         >
-          <span class="row__icon">&#8644;</span>
+          <span class="row__icon"><Server :size="14" /></span>
           <span class="row__title">{{ server.title }}</span>
           <span class="row__hint">{{ server.preview }}</span>
         </li>
@@ -116,7 +117,7 @@ onMounted(() => input.value?.focus())
           @mouseenter="selected = quickIndex"
           @click="choose(quickIndex)"
         >
-          <span class="row__icon">&#9654;</span>
+          <span class="row__icon"><Play :size="13" fill="currentColor" /></span>
           <span class="row__title">
             Connect to
             {{ parsed.username ? `${parsed.username}@` : '' }}{{ parsed.host

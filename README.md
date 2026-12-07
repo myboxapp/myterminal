@@ -4,7 +4,7 @@ A desktop terminal for Windows and Linux with workspaces, split panes, SSH, SFTP
 
 ![MyTerminal with split panes and workspaces](docs/screenshot.png)
 
-> **Status:** Phase 5 (SFTP and port forwarding). Workspaces, split panes, per-pane tabs, local shells, the saved-command library, import/export, SSH, SFTP and port forwarding work. The master password and the Windows release arrive in Phase 6.
+> **Status:** Phase 6 (master password). Workspaces, split panes, per-pane tabs, local shells, the saved-command library, import/export, SSH, SFTP, port forwarding and the master password work. Polish and the Windows release come next.
 
 ## Library
 
@@ -29,7 +29,7 @@ Use the **⋯** menu at the top of the library, or right-click a folder.
 - **Markdown cheat sheet**: exports the library or a folder as a readable `.md` file grouped by folder.
 - **Shell history**: pick commands from your bash, zsh, PowerShell or Git Bash history and save them as library commands. Lines already in the library are skipped.
 
-The library is stored in `myterminal.db` (SQLite with full-text search) in the app's data folder. Encryption with a master password arrives in Phase 6.
+The library is stored in `myterminal.db` (SQLite with full-text search) in the app's data folder. Set a master password to encrypt it (see [Master password](#master-password)).
 
 ## SSH
 
@@ -37,7 +37,7 @@ Save servers in the library next to your commands, or connect to one right away.
 
 - **Connect:** double-click a server, or press **Ctrl+Shift+R** and type `user@host:port` (or part of a saved server's name). From that box, **Ctrl+Enter** saves the address to the library. SSH tabs show an `SSH` badge in the colour of the server's first label.
 - **Sign in** the way OpenSSH does: ssh-agent (the Windows OpenSSH agent, Pageant, or `SSH_AUTH_SOCK`), a key file, keyboard-interactive (2FA codes), then password. Passwords, passphrases and codes are asked right in the terminal.
-- **Keys stay on disk:** a server only stores the path to its private key file. Passwords and passphrases can be saved; they are encrypted with your system keyring (Windows DPAPI, or the Secret Service keyring on Linux) and never leave the main process. Without a keyring, MyTerminal asks each time.
+- **Keys stay on disk:** a server only stores the path to its private key file. Passwords and passphrases can be saved and never leave the main process. With a master password they are encrypted with it; without one, with your system keyring (Windows DPAPI, or the Secret Service keyring on Linux). With neither, MyTerminal asks each time.
 - **Host keys** are trusted on first use, like OpenSSH, and a changed key shows a loud warning and disconnects unless you type `replace`. Keys already in `~/.ssh/known_hosts` are trusted. Each server's editor can forget its key.
 - **Jump hosts:** pick another saved server to connect through (chains of up to 5).
 - **Per server:** a folder to start in and a command to run after login.
@@ -52,6 +52,17 @@ Press **Ctrl+Shift+U** (or **Files & tunnels** in the status bar) to open the si
 
 - **Files (SFTP):** browse the server starting in your home folder, type a path, or right-click a folder and choose **cd here in the terminal**. Upload files or whole folders with the buttons or by dropping them from your file manager onto the list or onto a folder. Download files and folders (double-click a file, or select several), create folders, rename (F2), change permissions, copy a path, and delete (Del). Transfers show progress and can be cancelled; a cancelled transfer removes its partial file, and downloads never overwrite a local file (they get a ` (1)` suffix).
 - **Tunnels:** local (`-L`), remote (`-R`) and dynamic SOCKS5 (`-D`) forwards. Fill in the form or paste an ssh option such as `-L 5433:db.internal:5432`. Forwards are saved with the server and can start whenever it connects; quick-connect sessions get temporary forwards. Each forward shows its state, the port it bound and how many connections are open. Binding to anything but localhost shows a warning.
+
+## Master password
+
+Click **Not protected** in the status bar (or the hint at the top of the library) to set a master password. MyTerminal then encrypts the whole library file, and asks for the password when it starts.
+
+- **What is encrypted:** the entire `myterminal.db` (SQLCipher format, AES-256), including commands, scripts, servers, port forwards and trusted host keys. Saved server passwords get a second layer: AES-256-GCM with a separate data key.
+- **Keys:** the password goes through scrypt (N=2^17, r=8, p=1, random salt) to a 32-byte master key. The database key and the key that wraps the data key are derived from it. The salt and lock settings live in `vault.json` next to the database; it holds nothing secret.
+- **Remember on this device:** stores the master key with your system keyring, so MyTerminal opens without asking under your OS account. Not offered on Linux without a keyring.
+- **Locking:** **Ctrl+Shift+K** or **Lock now** closes the database and wipes the keys from memory. It also locks after the computer has been idle for a chosen time (15 minutes by default) and when the computer sleeps or the screen locks. Terminals and SSH tabs keep running behind the lock screen.
+- **Change or remove** the password from the same dialog. Removing it decrypts the file and moves saved passwords back to the system keyring (or forgets them if there is none).
+- **No recovery:** a forgotten master password can't be reset. Keep a `.mytermlib` export as a backup.
 
 ## Keyboard shortcuts
 
@@ -73,6 +84,7 @@ Press **Ctrl+Shift+U** (or **Files & tunnels** in the status bar) to open the si
 | Ctrl+Shift+S                | Save the terminal selection (or a new item) to the library             |
 | Ctrl+Shift+R                | Connect to a server (SSH quick connect)                                |
 | Ctrl+Shift+U                | Files and tunnels panel for the SSH tab                                |
+| Ctrl+Shift+K                | Lock the library (with a master password set)                          |
 
 Plain Ctrl+letter keys always go to the shell. Right-click copies the selection or pastes. Ctrl+click opens a link. Drag tabs to reorder them or move them to another pane, and drag workspaces to reorder them. Double-click a workspace to rename it.
 

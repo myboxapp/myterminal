@@ -1,13 +1,19 @@
 <script setup lang="ts">
+import { Ellipsis, FolderPlus, Play, Plus, Server, X } from '@lucide/vue'
 import { computed, nextTick, ref, watch } from 'vue'
 import { useLibraryStore } from '../../stores/library'
 import { useSshStore } from '../../stores/ssh'
+import { useSecurityStore } from '../../stores/security'
 import FolderNode from './FolderNode.vue'
 import ItemRow from './ItemRow.vue'
 import LibBadge from './LibBadge.vue'
 
 const library = useLibraryStore()
 const ssh = useSshStore()
+const security = useSecurityStore()
+const showNudge = computed(
+  () => security.status?.state === 'none' && !security.nudgeDismissed && library.items.length > 0
+)
 const searchInput = ref<HTMLInputElement | null>(null)
 const rootDrop = ref(false)
 
@@ -82,7 +88,7 @@ function onListKey(event: KeyboardEvent): void {
           data-testid="library-new-item"
           @click="library.newItem()"
         >
-          +
+          <Plus :size="15" />
         </button>
         <button
           class="mt-icon-btn"
@@ -90,7 +96,7 @@ function onListKey(event: KeyboardEvent): void {
           data-testid="library-new-server"
           @click="ssh.newServer()"
         >
-          &#8644;
+          <Server :size="14" />
         </button>
         <button
           class="mt-icon-btn"
@@ -98,7 +104,7 @@ function onListKey(event: KeyboardEvent): void {
           data-testid="library-quick-connect"
           @click="ssh.quickConnectOpen = true"
         >
-          &#9654;
+          <Play :size="13" />
         </button>
         <button
           class="mt-icon-btn"
@@ -106,7 +112,7 @@ function onListKey(event: KeyboardEvent): void {
           data-testid="library-new-folder"
           @click="library.newFolder()"
         >
-          &#128448;
+          <FolderPlus :size="14" />
         </button>
         <button
           class="mt-icon-btn"
@@ -114,10 +120,25 @@ function onListKey(event: KeyboardEvent): void {
           data-testid="library-menu"
           @click="openLibraryMenu"
         >
-          &#8943;
+          <Ellipsis :size="15" />
         </button>
       </span>
     </header>
+
+    <div v-if="showNudge" class="library__nudge" data-testid="security-nudge">
+      <span>Your library isn't encrypted.</span>
+      <button class="library__nudge-btn" @click="security.dialogOpen = true">
+        Set a master password
+      </button>
+      <button
+        class="mt-icon-btn"
+        title="Dismiss"
+        aria-label="Dismiss"
+        @click="security.dismissNudge()"
+      >
+        <X :size="13" />
+      </button>
+    </div>
 
     <input
       ref="searchInput"
@@ -174,7 +195,8 @@ function onListKey(event: KeyboardEvent): void {
       <ItemRow v-for="item in rootItems" :key="item.id" :item="item" />
       <li v-if="empty" class="library__empty">
         Nothing saved yet. Select text in a terminal and press Ctrl+Shift+S, click + to add a
-        command, or use the &#8943; menu to import from a file or your shell history.
+        command, or use the <Ellipsis :size="12" class="inline-icon" /> menu to import from a file
+        or your shell history.
       </li>
     </ul>
   </section>
@@ -250,6 +272,28 @@ function onListKey(event: KeyboardEvent): void {
   background: color-mix(in srgb, var(--ok) 15%, transparent);
   color: var(--text);
   font-size: 12px;
+}
+.library__nudge {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 10px 6px;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.library__nudge span {
+  flex: 1;
+}
+.library__nudge-btn {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  cursor: pointer;
 }
 .library__empty {
   padding: 4px;

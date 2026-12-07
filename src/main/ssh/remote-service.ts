@@ -4,6 +4,7 @@ import { remoteJoin, remoteParent, type ForwardSpec, type Transfer } from '@shar
 import { UserFacingError } from '../errors'
 import { emit, handle } from '../ipc'
 import { libraryRepository } from '../library/service'
+import { vault } from '../vault/service'
 import { isTrustedSender } from '../security'
 import { sshManager } from './service'
 import { describeSftpError, SftpSession } from './sftp'
@@ -95,7 +96,7 @@ export function registerRemoteHandlers(): void {
     if (contents) {
       emit(contents, 'ssh:ready', { sessionId: session.id, serverId: session.serverId })
     }
-    if (!session.serverId || !session.connection) return
+    if (!session.serverId || !session.connection || vault().isLocked) return
     for (const forward of libraryRepository().listForwards(session.serverId)) {
       if (!forward.autoStart) continue
       void tunnels.start({

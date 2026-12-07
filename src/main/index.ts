@@ -1,10 +1,11 @@
-import { app, BrowserWindow, Menu } from 'electron'
+import { app, BrowserWindow, dialog, Menu } from 'electron'
 import { registerIpcHandlers } from './handlers'
 import { ptyManager } from './pty'
-import { closeLibrary, registerLibraryHandlers } from './library/service'
+import { changed, closeLibrary, registerLibraryHandlers } from './library/service'
 import { hardenSession, hardenWebContents } from './security'
 import { registerRemoteHandlers } from './ssh/remote-service'
 import { registerSshHandlers, sshManager } from './ssh/service'
+import { registerSecurityHandlers, startVault } from './vault/service'
 import { createMainWindow } from './windows'
 
 // Tests run against a throwaway profile so they never touch a real library.
@@ -26,7 +27,7 @@ if (!app.requestSingleInstanceLock()) {
 
   app.on('web-contents-created', (_event, contents) => hardenWebContents(contents))
 
-  void app.whenReady().then(() => {
+  void app.whenReady().then(async () => {
     app.setAppUserModelId('io.github.myboxapp.myterminal')
     // No application menu: its default accelerators (Ctrl+R reload, Ctrl+W close,
     // Ctrl+Shift+I devtools...) would steal keys that belong to the shell.
@@ -36,6 +37,18 @@ if (!app.requestSingleInstanceLock()) {
     registerLibraryHandlers()
     registerSshHandlers()
     registerRemoteHandlers()
+    try {
+      await startVault()
+    } catch (error) {
+      dialog.showErrorBox(
+        'MyTerminal cannot open its library',
+        error instanceof Error ? error.message : String(error)
+      )
+      app.exit(1)
+      return
+    }
+    // Windows reload the library after unlock, and hide it on lock.
+    registerSecurityHandlers(changed)
     createMainWindow()
 
     app.on('activate', () => {

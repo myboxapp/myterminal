@@ -1,4 +1,17 @@
 <script setup lang="ts">
+import {
+  ArrowUp,
+  Download,
+  File,
+  FileQuestionMark,
+  Folder,
+  House,
+  Link,
+  RefreshCw,
+  Upload,
+  X
+} from '@lucide/vue'
+import type { Component } from 'vue'
 import { computed, ref } from 'vue'
 import {
   fileNameSchema,
@@ -25,7 +38,12 @@ const sessionTransfers = computed(() =>
 )
 
 const isDir = (e: RemoteEntry) => e.type === 'dir' || e.linkToDir
-const ICON: Record<RemoteEntry['type'], string> = { dir: '📁', file: '📄', link: '🔗', other: '◇' }
+const ICON: Record<RemoteEntry['type'], Component> = {
+  dir: Folder,
+  file: File,
+  link: Link,
+  other: FileQuestionMark
+}
 const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'short', timeStyle: 'short' })
 
 function select(entry: RemoteEntry, event: MouseEvent): void {
@@ -233,10 +251,14 @@ function percent(done: number, total: number): number {
         data-testid="sftp-up"
         @click="remote.up(sessionId)"
       >
-        ↑
+        <ArrowUp :size="14" />
       </button>
-      <button class="mt-icon-btn" title="Home folder" @click="remote.navigate(sessionId)">⌂</button>
-      <button class="mt-icon-btn" title="Refresh (F5)" @click="remote.refresh(sessionId)">⟳</button>
+      <button class="mt-icon-btn" title="Home folder" @click="remote.navigate(sessionId)">
+        <House :size="14" />
+      </button>
+      <button class="mt-icon-btn" title="Refresh (F5)" @click="remote.refresh(sessionId)">
+        <RefreshCw :size="13" />
+      </button>
       <input
         v-model="state.pathDraft"
         class="path mt-mono"
@@ -309,7 +331,7 @@ function percent(done: number, total: number): number {
         @dragover.stop="isDir(entry) ? onDragOver($event, entry.path) : onDragOver($event, null)"
         @drop.stop="onDrop($event, isDir(entry) ? entry.path : null)"
       >
-        <span class="row__icon">{{ ICON[entry.type] }}</span>
+        <span class="row__icon"><component :is="ICON[entry.type]" :size="14" /></span>
         <span class="row__name">{{ entry.name }}</span>
         <span class="row__size">{{ isDir(entry) ? '' : formatBytes(entry.size) }}</span>
         <span class="row__date">{{ dateFormat.format(entry.mtime) }}</span>
@@ -329,7 +351,9 @@ function percent(done: number, total: number): number {
         data-testid="sftp-transfer"
         :data-transfer-name="t.name"
       >
-        <span class="transfer__dir">{{ t.direction === 'upload' ? '↑' : '↓' }}</span>
+        <span class="transfer__dir"
+          ><component :is="t.direction === 'upload' ? Upload : Download" :size="13"
+        /></span>
         <span class="transfer__main">
           <span
             class="transfer__name"
@@ -357,7 +381,7 @@ function percent(done: number, total: number): number {
           title="Cancel"
           @click="remote.cancelTransfer(t)"
         >
-          ✕
+          <X :size="13" />
         </button>
       </div>
     </section>

@@ -1,12 +1,20 @@
 <script setup lang="ts">
+import { Lock, LockOpen } from '@lucide/vue'
 import { computed } from 'vue'
 import { useAppStore } from '../stores/app'
 import { useWorkspaceStore } from '../stores/workspaces'
 import { useRemoteStore } from '../stores/remote'
+import { useSecurityStore } from '../stores/security'
 
 const app = useAppStore()
 const store = useWorkspaceStore()
 const remote = useRemoteStore()
+const security = useSecurityStore()
+const lockTitle = computed(() =>
+  security.status?.state === 'unlocked'
+    ? 'Library encrypted with your master password. Click for settings; Ctrl+Shift+K locks.'
+    : 'No master password: the library file is not encrypted. Click to set one.'
+)
 const emit = defineEmits<{ help: [] }>()
 
 const left = computed(() => {
@@ -31,6 +39,19 @@ const left = computed(() => {
         @click="remote.togglePanel()"
       >
         Files &amp; tunnels
+      </button>
+      <button
+        v-if="security.status"
+        class="status__btn"
+        :class="{ 'status__btn--warn': security.status.state === 'none' }"
+        :title="lockTitle"
+        data-testid="security-toggle"
+        @click="security.dialogOpen = true"
+      >
+        <template v-if="security.status.state === 'none'"
+          ><LockOpen :size="12" /> Not protected</template
+        >
+        <template v-else><Lock :size="12" /> Protected</template>
       </button>
       <button class="status__btn" title="Keyboard shortcuts" @click="emit('help')">
         Shortcuts
@@ -82,5 +103,8 @@ const left = computed(() => {
 }
 .status__btn--on {
   color: var(--accent);
+}
+.status__btn--warn {
+  color: var(--warn);
 }
 </style>

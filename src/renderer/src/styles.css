@@ -213,3 +213,12 @@ button {
   cursor: default;
   filter: none;
 }
+
+/* Lucide SVG icons inherit the text colour (stroke="currentColor"). */
+svg.lucide {
+  flex-shrink: 0;
+  vertical-align: middle;
+}
+.inline-icon {
+  vertical-align: -2px;
+}

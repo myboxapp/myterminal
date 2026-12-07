@@ -24,6 +24,7 @@ import {
   transferSchema,
   tunnelStatusSchema
 } from './remote'
+import { passwordSchema, securitySettingsSchema, securityStatusSchema } from './security'
 import { EXPORT_FORMATS, IMPORT_MODES, importSummarySchema } from './exchange'
 import {
   serverInputSchema,
@@ -333,7 +334,30 @@ export const ipcContract = {
   'tunnel:stop': {
     request: z.object({ sessionId, key: z.string().max(64) }),
     response: z.object({ stopped: z.boolean() })
-  }
+  },
+  'security:status': { request: z.undefined(), response: securityStatusSchema },
+  'security:unlock': {
+    request: z.object({ password: passwordSchema, remember: z.boolean() }),
+    response: securityStatusSchema
+  },
+  'security:lock': { request: z.undefined(), response: securityStatusSchema },
+  'security:enable': {
+    request: z.object({ password: passwordSchema, remember: z.boolean() }),
+    response: securityStatusSchema
+  },
+  'security:change': {
+    request: z.object({ current: passwordSchema, next: passwordSchema }),
+    response: securityStatusSchema
+  },
+  'security:disable': {
+    request: z.object({ current: passwordSchema }),
+    response: z.object({ status: securityStatusSchema, droppedSecrets: z.number().int() })
+  },
+  'security:setRemember': {
+    request: z.object({ remember: z.boolean() }),
+    response: securityStatusSchema
+  },
+  'security:updateSettings': { request: securitySettingsSchema, response: securityStatusSchema }
 } as const satisfies Record<IpcChannelName, { request: z.ZodType; response: z.ZodType }>
 
 export const ipcSendContract = {
@@ -353,7 +377,8 @@ export const ipcEventContract = {
   /** An SSH tab is connected; SFTP and tunnels can use it. */
   'ssh:ready': z.object({ sessionId, serverId: idSchema.nullable() }),
   'sftp:transfer': transferSchema,
-  'tunnel:status': tunnelStatusSchema
+  'tunnel:status': tunnelStatusSchema,
+  'security:changed': securityStatusSchema
 } as const satisfies Record<IpcEventChannelName, z.ZodType>
 
 export type IpcContract = typeof ipcContract

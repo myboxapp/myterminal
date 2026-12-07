@@ -63,6 +63,7 @@ test('keeps the renderer locked down', async () => {
     'library',
     'links',
     'pty',
+    'security',
     'sftp',
     'shells',
     'ssh',
