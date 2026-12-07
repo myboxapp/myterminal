@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { Lock, LockOpen } from '@lucide/vue'
 import { computed } from 'vue'
 import { useAppStore } from '../stores/app'
 import { useWorkspaceStore } from '../stores/workspaces'
@@ -47,7 +48,10 @@ const left = computed(() => {
         data-testid="security-toggle"
         @click="security.dialogOpen = true"
       >
-        {{ security.status.state === 'none' ? '&#128275; Not protected' : '&#128274; Protected' }}
+        <template v-if="security.status.state === 'none'"
+          ><LockOpen :size="12" /> Not protected</template
+        >
+        <template v-else><Lock :size="12" /> Protected</template>
       </button>
       <button class="status__btn" title="Keyboard shortcuts" @click="emit('help')">
         Shortcuts

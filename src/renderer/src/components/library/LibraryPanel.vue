@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { Ellipsis, FolderPlus, Play, Plus, Server, X } from '@lucide/vue'
 import { computed, nextTick, ref, watch } from 'vue'
 import { useLibraryStore } from '../../stores/library'
 import { useSshStore } from '../../stores/ssh'
@@ -87,7 +88,7 @@ function onListKey(event: KeyboardEvent): void {
           data-testid="library-new-item"
           @click="library.newItem()"
         >
-          +
+          <Plus :size="15" />
         </button>
         <button
           class="mt-icon-btn"
@@ -95,7 +96,7 @@ function onListKey(event: KeyboardEvent): void {
           data-testid="library-new-server"
           @click="ssh.newServer()"
         >
-          &#8644;
+          <Server :size="14" />
         </button>
         <button
           class="mt-icon-btn"
@@ -103,7 +104,7 @@ function onListKey(event: KeyboardEvent): void {
           data-testid="library-quick-connect"
           @click="ssh.quickConnectOpen = true"
         >
-          &#9654;
+          <Play :size="13" />
         </button>
         <button
           class="mt-icon-btn"
@@ -111,7 +112,7 @@ function onListKey(event: KeyboardEvent): void {
           data-testid="library-new-folder"
           @click="library.newFolder()"
         >
-          &#128448;
+          <FolderPlus :size="14" />
         </button>
         <button
           class="mt-icon-btn"
@@ -119,7 +120,7 @@ function onListKey(event: KeyboardEvent): void {
           data-testid="library-menu"
           @click="openLibraryMenu"
         >
-          &#8943;
+          <Ellipsis :size="15" />
         </button>
       </span>
     </header>
@@ -135,7 +136,7 @@ function onListKey(event: KeyboardEvent): void {
         aria-label="Dismiss"
         @click="security.dismissNudge()"
       >
-        &#10005;
+        <X :size="13" />
       </button>
     </div>
 
@@ -194,7 +195,8 @@ function onListKey(event: KeyboardEvent): void {
       <ItemRow v-for="item in rootItems" :key="item.id" :item="item" />
       <li v-if="empty" class="library__empty">
         Nothing saved yet. Select text in a terminal and press Ctrl+Shift+S, click + to add a
-        command, or use the &#8943; menu to import from a file or your shell history.
+        command, or use the <Ellipsis :size="12" class="inline-icon" /> menu to import from a file
+        or your shell history.
       </li>
     </ul>
   </section>

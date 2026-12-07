@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { Lock } from '@lucide/vue'
 import { onMounted, ref } from 'vue'
 import { useSecurityStore } from '../../stores/security'
 
@@ -28,7 +29,7 @@ onMounted(() => input.value?.focus())
 <template>
   <div class="lock" data-testid="lock-screen">
     <form class="lock__card" @submit.prevent="unlock">
-      <div class="lock__icon" aria-hidden="true">&#128274;</div>
+      <div class="lock__icon" aria-hidden="true"><Lock :size="32" /></div>
       <h1>MyTerminal is locked</h1>
       <p class="lock__hint">Enter your master password to open your library.</p>
       <input

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { Ellipsis } from '@lucide/vue'
 import { computed, onMounted, ref, watch } from 'vue'
 import {
   describeForward,
@@ -230,7 +231,9 @@ watch(
         >
           Start
         </button>
-        <button class="mt-icon-btn" title="More" @click="savedMenu(forward, $event)">⋯</button>
+        <button class="mt-icon-btn" title="More" @click="savedMenu(forward, $event)">
+          <Ellipsis :size="15" />
+        </button>
       </li>
       <li
         v-for="t in temporary"

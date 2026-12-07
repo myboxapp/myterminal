@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { Braces, FileCode, Play, Server, SquareTerminal, Star } from '@lucide/vue'
 import { computed } from 'vue'
 import type { ItemSummary } from '@shared/library'
 import { useLibraryStore } from '../../stores/library'
@@ -7,7 +8,12 @@ import LibBadge from './LibBadge.vue'
 const props = defineProps<{ item: ItemSummary; depth?: number; showPath?: boolean }>()
 const library = useLibraryStore()
 
-const KIND_ICON = { command: '>_', snippet: '{ }', script: '#!', server: '⇄' } as const
+const KIND_ICON = {
+  command: SquareTerminal,
+  snippet: Braces,
+  script: FileCode,
+  server: Server
+} as const
 const labels = computed(() =>
   props.item.labelIds.map((id) => library.labelById.get(id)).filter((l) => !!l)
 )
@@ -58,10 +64,14 @@ function onDragStart(event: DragEvent): void {
     @contextmenu.prevent="library.itemMenu(item, $event.clientX, $event.clientY)"
     @dragstart="onDragStart"
   >
-    <span class="item__icon" :data-kind="item.kind">{{ KIND_ICON[item.kind] }}</span>
+    <span class="item__icon" :data-kind="item.kind"
+      ><component :is="KIND_ICON[item.kind]" :size="14"
+    /></span>
     <span class="item__main">
       <span class="item__title">
-        <span v-if="item.isFavorite" class="item__star" title="Favourite">&#9733;</span>
+        <span v-if="item.isFavorite" class="item__star" title="Favourite"
+          ><Star :size="11" fill="currentColor"
+        /></span>
         {{ item.title }}
       </span>
       <span v-if="showPath && item.folderId" class="item__path">
@@ -78,7 +88,7 @@ function onDragStart(event: DragEvent): void {
       @click.stop="library.runItem(item.id)"
       @dblclick.stop
     >
-      &#9654;
+      <Play :size="11" fill="currentColor" />
     </button>
   </li>
 </template>
