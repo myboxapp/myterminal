@@ -64,6 +64,12 @@ Click **Not protected** in the status bar (or the hint at the top of the library
 - **Change or remove** the password from the same dialog. Removing it decrypts the file and moves saved passwords back to the system keyring (or forgets them if there is none).
 - **No recovery:** a forgotten master password can't be reset. Keep a `.mytermlib` export as a backup.
 
+## Updates
+
+The installed Windows app keeps itself up to date from [GitHub Releases](https://github.com/myboxapp/myterminal/releases). It checks 15 seconds after it starts and every 6 hours, downloads a new version in the background, and shows **Restart to update to x.y.z** in the status bar. Click it to install now (open terminals close), or keep working: the update installs the next time you quit. Click the version number in the status bar to check right away.
+
+The portable exe, development builds and Linux don't update themselves. Set `MYTERMINAL_DISABLE_UPDATES=1` to turn checks off.
+
 ## Keyboard shortcuts
 
 | Keys                        | Action                                                                 |

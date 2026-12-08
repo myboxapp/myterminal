@@ -1,15 +1,40 @@
 <script setup lang="ts">
-import { Lock, LockOpen } from '@lucide/vue'
+import { Download, Lock, LockOpen, RefreshCw } from '@lucide/vue'
 import { computed } from 'vue'
 import { useAppStore } from '../stores/app'
 import { useWorkspaceStore } from '../stores/workspaces'
 import { useRemoteStore } from '../stores/remote'
 import { useSecurityStore } from '../stores/security'
+import { useUpdateStore } from '../stores/updates'
+import { updateLabel } from '@shared/updates'
 
 const app = useAppStore()
 const store = useWorkspaceStore()
 const remote = useRemoteStore()
 const security = useSecurityStore()
+const updates = useUpdateStore()
+
+/** Progress is always shown; "up to date" and errors only after a manual check. */
+const updateText = computed(() => {
+  const status = updates.status
+  if (!status) return null
+  if (status.state === 'downloaded') return null // shown as its own button
+  if (status.state === 'disabled') return updates.showResult ? status.message : null
+  if ((status.state === 'not-available' || status.state === 'error') && !updates.showResult) {
+    return null
+  }
+  return updateLabel(status)
+})
+const versionTitle = computed(() => {
+  const status = updates.status
+  const base = 'Click to check for updates'
+  if (!status) return base
+  if (status.state === 'disabled') return status.message ?? 'Updates are off'
+  if (status.state === 'error') return `${base}. Last check failed: ${status.message ?? ''}`
+  if (status.checkedAt)
+    return `${base}. Last checked ${new Date(status.checkedAt).toLocaleString()}`
+  return base
+})
 const lockTitle = computed(() =>
   security.status?.state === 'unlocked'
     ? 'Library encrypted with your master password. Click for settings; Ctrl+Shift+K locks.'
@@ -65,7 +90,36 @@ const left = computed(() => {
         {{ store.theme === 'dark' ? 'Dark' : 'Light' }}
       </button>
       <span>{{ store.fontSize }}px</span>
-      <span v-if="app.info" data-testid="status-version">MyTerminal {{ app.info.version }}</span>
+      <span
+        v-if="updateText"
+        :class="{ status__warn: updates.status?.state === 'error' }"
+        :title="updates.status?.message ?? ''"
+        data-testid="update-status"
+        >{{ updateText }}</span
+      >
+      <button
+        v-if="updates.status?.state === 'downloaded'"
+        class="status__btn status__btn--on"
+        :title="`MyTerminal ${updates.status.version} is ready. Restart to install it (open terminals will close). It also installs the next time you quit.`"
+        data-testid="update-install"
+        @click="updates.install()"
+      >
+        <Download :size="12" /> Restart to update to {{ updates.status.version }}
+      </button>
+      <button
+        v-if="app.info"
+        class="status__btn"
+        :title="versionTitle"
+        :disabled="updates.status?.state === 'checking'"
+        data-testid="status-version"
+        @click="updates.check()"
+      >
+        <RefreshCw
+          v-if="updates.status?.state === 'checking'"
+          :size="12"
+          class="status__spin"
+        />MyTerminal {{ app.info.version }}
+      </button>
     </span>
   </footer>
 </template>
@@ -104,7 +158,20 @@ const left = computed(() => {
 .status__btn--on {
   color: var(--accent);
 }
-.status__btn--warn {
+.status__btn--warn,
+.status__warn {
   color: var(--warn);
+}
+.status__btn:disabled {
+  cursor: default;
+}
+.status__spin {
+  margin-right: 4px;
+  animation: status-spin 1s linear infinite;
+}
+@keyframes status-spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 </style>

@@ -16,6 +16,14 @@ Thanks for helping. Bug reports, ideas and pull requests are all welcome.
 - Add or update tests for behaviour you change.
 - Code is formatted with Prettier (`npm run format`).
 
+## Releasing
+
+1. Bump `version` in `package.json` (and `package-lock.json`, e.g. `npm version 0.2.0 --no-git-tag-version`) and merge it to `main`.
+2. Tag that commit and push the tag: `git tag v0.2.0 && git push origin v0.2.0`.
+3. The **Release** workflow checks the tag matches `package.json`, builds the Windows installer and portable exe, and publishes them with `latest.yml` to a GitHub Release. Installed apps pick it up within 6 hours or on their next start.
+
+Releases are published, not drafts, because the updater ignores drafts. Edit the release notes on GitHub afterwards if you like.
+
 ## Reporting security issues
 
 Please don't open a public issue for security problems. Use GitHub's private vulnerability reporting on this repository instead.

@@ -6,6 +6,7 @@ import { hardenSession, hardenWebContents } from './security'
 import { registerRemoteHandlers } from './ssh/remote-service'
 import { registerSshHandlers, sshManager } from './ssh/service'
 import { registerSecurityHandlers, startVault } from './vault/service'
+import { registerUpdateHandlers, startUpdateChecks } from './updates/service'
 import { createMainWindow } from './windows'
 
 // Tests run against a throwaway profile so they never touch a real library.
@@ -37,6 +38,7 @@ if (!app.requestSingleInstanceLock()) {
     registerLibraryHandlers()
     registerSshHandlers()
     registerRemoteHandlers()
+    registerUpdateHandlers()
     try {
       await startVault()
     } catch (error) {
@@ -50,6 +52,7 @@ if (!app.requestSingleInstanceLock()) {
     // Windows reload the library after unlock, and hide it on lock.
     registerSecurityHandlers(changed)
     createMainWindow()
+    startUpdateChecks()
 
     app.on('activate', () => {
       if (BrowserWindow.getAllWindows().length === 0) createMainWindow()

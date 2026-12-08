@@ -13,6 +13,7 @@ import LibraryDialogs from './components/library/LibraryDialogs.vue'
 import RemotePanel from './components/remote/RemotePanel.vue'
 import { useRemoteStore } from './stores/remote'
 import { useSecurityStore } from './stores/security'
+import { useUpdateStore } from './stores/updates'
 import LockScreen from './components/security/LockScreen.vue'
 import SecurityDialog from './components/security/SecurityDialog.vue'
 
@@ -22,6 +23,7 @@ const library = useLibraryStore()
 const ssh = useSshStore()
 const remote = useRemoteStore()
 const security = useSecurityStore()
+const updates = useUpdateStore()
 const locked = computed(() => security.status?.state === 'locked')
 
 const dialogOpen = computed(
@@ -124,6 +126,7 @@ onMounted(async () => {
   // Capture phase: app shortcuts win before xterm sees the key.
   window.addEventListener('keydown', onKeydown, true)
   await app.load()
+  void updates.init()
   await security.load()
   await store.init()
   if (!locked.value) await library.init()
