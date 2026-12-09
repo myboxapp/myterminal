@@ -148,6 +148,8 @@ describe('SftpSession', () => {
     })
 
     writeFileSync(local('big.bin'), Buffer.alloc(20_000_000, 1))
+    // Without this a fast machine can finish the upload before it is cancelled.
+    server.writeDelayMs = 5
     const [big] = sftp.upload([local('big.bin')], '/home', 1, sink)
     await expect.poll(() => seen.get(big as string)?.doneBytes ?? 0).toBeGreaterThan(0)
     expect(sftp.cancel(big as string, 2)).toBe(false) // another window

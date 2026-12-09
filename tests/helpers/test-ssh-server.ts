@@ -16,6 +16,11 @@ export interface TestSshServer {
   port: number
   /** Local folder that the server's SFTP "/" maps to. */
   root: string
+  /**
+   * Delays each SFTP write's reply, so a test can catch an upload mid-way
+   * however fast the machine is. 0 answers at once.
+   */
+  writeDelayMs: number
   close(): Promise<void>
 }
 
@@ -36,7 +41,7 @@ function attrsOf(st: fs.Stats) {
  * Serves SFTP from a local folder. Only what ShellCraft uses, kept simple:
  * paths are resolved inside `root` and can't climb out of it.
  */
-function serveSftp(sftp: SFTPWrapper, root: string): void {
+function serveSftp(sftp: SFTPWrapper, root: string, control: { writeDelayMs: number }): void {
   const local = (remote: string) => {
     const clean = posix.normalize(posix.join('/', remote))
     return join(root, ...clean.split('/').filter(Boolean))
@@ -125,7 +130,8 @@ function serveSftp(sftp: SFTPWrapper, root: string): void {
     const h = getHandle(handle)
     if (h?.fd === undefined) return sftp.status(reqid, STATUS_CODE.FAILURE)
     fs.writeSync(h.fd, data, 0, data.length, offset)
-    ok(reqid)
+    if (control.writeDelayMs > 0) setTimeout(() => ok(reqid), control.writeDelayMs)
+    else ok(reqid)
   })
   sftp.on('CLOSE', (reqid, handle) => {
     const h = getHandle(handle)
@@ -175,6 +181,7 @@ function serveSftp(sftp: SFTPWrapper, root: string): void {
  */
 export function startTestSshServer(root: string): Promise<TestSshServer> {
   const listeners = new Set<NetServer>()
+  const control = { writeDelayMs: 0 }
   const server = new Server(
     { hostKeys: [hostKey.private] } as ServerConfig,
     (client: Connection) => {
@@ -235,7 +242,7 @@ export function startTestSshServer(root: string): Promise<TestSshServer> {
             stream.write('welcome to the test server\r\n$ ')
             stream.on('data', (data: Buffer) => stream.write(data))
           })
-          session.on('sftp', (ok) => serveSftp(ok(), root))
+          session.on('sftp', (ok) => serveSftp(ok(), root, control))
         })
       })
     }
@@ -245,6 +252,12 @@ export function startTestSshServer(root: string): Promise<TestSshServer> {
       resolve({
         port: (server.address() as AddressInfo).port,
         root,
+        get writeDelayMs() {
+          return control.writeDelayMs
+        },
+        set writeDelayMs(ms) {
+          control.writeDelayMs = ms
+        },
         close: () =>
           new Promise((done) => {
             listeners.forEach((l) => l.close())
