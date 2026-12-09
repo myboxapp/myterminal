@@ -39,6 +39,7 @@
   },
   "dependencies": {
     "@lucide/vue": "1.88.0",
+    "@vue/devtools-api": "8.2.1",
     "@xterm/addon-fit": "0.11.0",
     "@xterm/addon-search": "0.16.0",
     "@xterm/addon-unicode11": "0.9.0",
@@ -48,7 +49,7 @@
     "better-sqlite3-multiple-ciphers": "13.2.0",
     "electron-updater": "6.8.11",
     "node-pty": "1.1.0",
-    "pinia": "3.0.2",
+    "pinia": "4.1.0",
     "ssh2": "1.17.0",
     "vue": "3.5.47",
     "zod": "4.6.7"
@@ -75,7 +76,11 @@
     "vue-tsc": "3.4.0"
   },
   "overrides": {
-    "cpu-features": "$cpu-features"
+    "cpu-features": "$cpu-features",
+    "@electron/asar": "4.3.4",
+    "glob": "14.0.8",
+    "minimatch": "11.0.11",
+    "tar": "8.1.5"
   },
   "optionalDependencies": {
     "cpu-features": "file:stubs/cpu-features"
