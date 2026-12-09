@@ -234,7 +234,7 @@ onMounted(() => hostInput.value?.focus())
         {{ secretLabel }} (optional)
         <template v-if="!ssh.canSaveSecrets">
           <span class="hint">
-            No system keyring is available, so passwords aren't saved. MyTerminal asks for it in the
+            No system keyring is available, so passwords aren't saved. ShellCraft asks for it in the
             terminal when you connect.
           </span>
         </template>

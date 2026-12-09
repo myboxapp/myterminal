@@ -50,7 +50,7 @@ describe('export', () => {
   it('exports the whole library with labels and tags by name', () => {
     seed(source)
     const file = source.exportLibrary()
-    expect(file).toMatchObject({ format: 'mytermlib', version: 1 })
+    expect(file).toMatchObject({ format: 'shellcraft', version: 1, app: 'ShellCraft' })
     expect(file.folders.map((f) => f.name).sort()).toEqual(['Ops', 'Web'])
     expect(file.items).toHaveLength(3)
     expect(file.items.find((i) => i.title === 'Restart nginx')).toMatchObject({
@@ -173,12 +173,12 @@ describe('import', () => {
 describe('parseLibraryFile', () => {
   it('rejects other files with a readable message', () => {
     expect(() => parseLibraryFile('not json')).toThrow(/not valid JSON/)
-    expect(() => parseLibraryFile('{"hello":1}')).toThrow(/not a MyTerminal library/)
-    expect(() => parseLibraryFile('{"format":"mytermlib","version":9}')).toThrow(/version 9/)
+    expect(() => parseLibraryFile('{"hello":1}')).toThrow(/not a ShellCraft library/)
+    expect(() => parseLibraryFile('{"format":"shellcraft","version":9}')).toThrow(/version 9/)
     expect(() =>
       parseLibraryFile(
         JSON.stringify({
-          format: 'mytermlib',
+          format: 'shellcraft',
           version: 1,
           exportedAt: '',
           folders: [],
@@ -188,6 +188,14 @@ describe('parseLibraryFile', () => {
         })
       )
     ).toThrow(/damaged/)
+  })
+
+  it('still reads .mytermlib exports made before the rename', () => {
+    seed(source)
+    const legacy = { ...source.exportLibrary(), format: 'mytermlib', app: 'MyTerminal' }
+    const file = parseLibraryFile(JSON.stringify(legacy))
+    expect(file.format).toBe('mytermlib')
+    expect(file.items).toHaveLength(3)
   })
 
   it('repairs dangling references and folder cycles', () => {
@@ -240,7 +248,7 @@ describe('libraryToMarkdown', () => {
     seed(source)
     source.saveItem({ kind: 'snippet', folderId: null, title: 'Fence `test`', body: 'echo ```' })
     const md = libraryToMarkdown(source.exportLibrary())
-    expect(md).toMatch(/^# MyTerminal library\n/)
+    expect(md).toMatch(/^# ShellCraft library\n/)
     expect(md).toContain('## Ops')
     expect(md).toContain('### Web')
     expect(md).toContain('#### Restart nginx')

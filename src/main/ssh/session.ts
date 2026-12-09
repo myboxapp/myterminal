@@ -408,7 +408,7 @@ export class SshSession {
               yellow(
                 check === 'not-private'
                   ? `${file} is a public key. Choose the private key file (without .pub).`
-                  : `${file} is not a private key MyTerminal can read.`
+                  : `${file} is not a private key ShellCraft can read.`
               )
             )
           }

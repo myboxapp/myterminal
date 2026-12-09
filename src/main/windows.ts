@@ -13,7 +13,7 @@ export function createMainWindow(): BrowserWindow {
     minWidth: 720,
     minHeight: 480,
     show: false,
-    title: 'MyTerminal',
+    title: 'ShellCraft',
     backgroundColor: '#1b1d23',
     autoHideMenuBar: true,
     webPreferences: {

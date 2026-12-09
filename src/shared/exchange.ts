@@ -11,15 +11,18 @@ import { forwardSpecSchema } from './remote'
 import { serverSettingsSchema } from './ssh'
 
 /**
- * The `.mytermlib` file: a bookmark-style export of the library (or one folder).
+ * The `.shellcraft` file: a bookmark-style export of the library (or one folder).
  *
  * Labels and tags are referenced by name so a file can be merged into any
  * library. IDs are kept so that re-importing an export updates the same items
  * instead of duplicating them.
  */
-export const LIBRARY_FILE_FORMAT = 'mytermlib'
+export const LIBRARY_FILE_FORMAT = 'shellcraft'
 export const LIBRARY_FILE_VERSION = 1
-export const LIBRARY_FILE_EXTENSION = 'mytermlib'
+export const LIBRARY_FILE_EXTENSION = 'shellcraft'
+/** Exports made before the app was renamed from MyTerminal (`.mytermlib`). Same layout. */
+export const LEGACY_LIBRARY_FILE_FORMAT = 'mytermlib'
+export const LEGACY_LIBRARY_FILE_EXTENSION = 'mytermlib'
 /** Large enough for any real library, small enough to parse safely in one go. */
 export const MAX_IMPORT_BYTES = 50 * 1024 * 1024
 
@@ -61,7 +64,7 @@ export const exportItemSchema = z.object({
 export type ExportItem = z.infer<typeof exportItemSchema>
 
 export const libraryFileSchema = z.object({
-  format: z.literal(LIBRARY_FILE_FORMAT),
+  format: z.enum([LIBRARY_FILE_FORMAT, LEGACY_LIBRARY_FILE_FORMAT]),
   version: z.literal(LIBRARY_FILE_VERSION),
   exportedAt: z.string().max(64),
   app: z.string().max(64).optional(),
@@ -84,11 +87,11 @@ export const importSummarySchema = z.object({
 })
 export type ImportSummary = z.infer<typeof importSummarySchema>
 
-export const EXPORT_FORMATS = ['mytermlib', 'markdown'] as const
+export const EXPORT_FORMATS = ['shellcraft', 'markdown'] as const
 export type ExportFormat = (typeof EXPORT_FORMATS)[number]
 
 /**
- * Parses and validates a `.mytermlib` file. Throws a readable message for
+ * Parses and validates a `.shellcraft` file. Throws a readable message for
  * anything that isn't one. Folder references that point nowhere, and folder
  * cycles, are repaired by moving the folder or item to the top level.
  */
@@ -97,17 +100,18 @@ export function parseLibraryFile(text: string): LibraryFile {
   try {
     raw = JSON.parse(text)
   } catch {
-    throw new Error('This file is not a MyTerminal library export (not valid JSON).')
+    throw new Error('This file is not a ShellCraft library export (not valid JSON).')
   }
   const header = z
     .object({ format: z.string().optional(), version: z.number().optional() })
     .safeParse(raw)
-  if (!header.success || header.data.format !== LIBRARY_FILE_FORMAT) {
-    throw new Error('This file is not a MyTerminal library export.')
+  const format = header.success ? header.data.format : undefined
+  if (format !== LIBRARY_FILE_FORMAT && format !== LEGACY_LIBRARY_FILE_FORMAT) {
+    throw new Error('This file is not a ShellCraft library export.')
   }
-  if (header.data.version !== LIBRARY_FILE_VERSION) {
+  if (header.data?.version !== LIBRARY_FILE_VERSION) {
     throw new Error(
-      `This export uses format version ${String(header.data.version)}, which this version of MyTerminal can't read. Update MyTerminal and try again.`
+      `This export uses format version ${String(header.data?.version)}, which this version of ShellCraft can't read. Update ShellCraft and try again.`
     )
   }
   const parsed = libraryFileSchema.safeParse(raw)
@@ -192,7 +196,7 @@ function escapeInline(text: string): string {
 }
 
 /** A readable, printable cheat sheet of the same content, grouped by folder. */
-export function libraryToMarkdown(file: LibraryFile, title = 'MyTerminal library'): string {
+export function libraryToMarkdown(file: LibraryFile, title = 'ShellCraft library'): string {
   const childFolders = (parentId: string | null) =>
     file.folders.filter((f) => f.parentId === parentId).sort((a, b) => a.name.localeCompare(b.name))
   const folderItems = (folderId: string | null) =>

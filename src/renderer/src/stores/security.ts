@@ -3,7 +3,7 @@ import { ref } from 'vue'
 import type { IpcResult } from '@shared/ipc-contract'
 import type { SecuritySettings, SecurityStatus } from '@shared/security'
 
-const NUDGE_DISMISSED_KEY = 'myterminal.security.nudgeDismissed'
+const NUDGE_DISMISSED_KEY = 'shellcraft.security.nudgeDismissed'
 
 /** Master password state and actions. Passwords go to main and are not kept here. */
 export const useSecurityStore = defineStore('security', () => {

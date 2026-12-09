@@ -75,8 +75,8 @@ export interface ContextMenuState {
 export type ImportPreview = NonNullable<IpcResponse<'library:importOpen'>>
 export type ShellHistory = IpcResponse<'library:readHistory'>
 
-const EXPANDED_KEY = 'myterminal.library.expanded'
-const PLACEHOLDER_KEY = 'myterminal.library.placeholderValues'
+const EXPANDED_KEY = 'shellcraft.library.expanded'
+const PLACEHOLDER_KEY = 'shellcraft.library.placeholderValues'
 const DANGEROUS_LABEL = 'dangerous'
 
 function loadJson<T>(key: string, fallback: T): T {
@@ -535,7 +535,7 @@ export const useLibraryStore = defineStore('library', () => {
         action: () => void useSshStore().openConfigImport()
       },
       { separator: true, label: '' },
-      { label: 'Export library...', action: () => void exportLibrary(null, 'mytermlib') },
+      { label: 'Export library...', action: () => void exportLibrary(null, 'shellcraft') },
       {
         label: 'Export as Markdown cheat sheet...',
         action: () => void exportLibrary(null, 'markdown')
@@ -710,7 +710,7 @@ export const useLibraryStore = defineStore('library', () => {
       { label: 'Rename...', action: () => void renameFolder(folder) },
       { label: 'Move to library root', action: () => void moveFolder(folder, null) },
       { separator: true, label: '' },
-      { label: 'Export folder...', action: () => void exportLibrary(folder.id, 'mytermlib') },
+      { label: 'Export folder...', action: () => void exportLibrary(folder.id, 'shellcraft') },
       {
         label: 'Export folder as Markdown...',
         action: () => void exportLibrary(folder.id, 'markdown')

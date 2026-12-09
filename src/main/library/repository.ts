@@ -577,7 +577,7 @@ export class LibraryRepository {
 
   // ---- export and import -------------------------------------------------------
 
-  /** The whole library, or one folder and everything beneath it, as a `.mytermlib` file. */
+  /** The whole library, or one folder and everything beneath it, as a `.shellcraft` file. */
   exportLibrary(folderId: string | null = null): LibraryFile {
     let folderRows = this.db
       .prepare('SELECT id, parent_id, name FROM folders ORDER BY sort_order, name COLLATE NOCASE')
@@ -633,10 +633,10 @@ export class LibraryRepository {
     }) as LibraryFile['items']
 
     return {
-      format: 'mytermlib',
+      format: 'shellcraft',
       version: 1,
       exportedAt: new Date(this.now()).toISOString(),
-      app: 'MyTerminal',
+      app: 'ShellCraft',
       folders: folderRows.map((f) => ({ id: f.id, parentId: f.parent_id, name: f.name })),
       // Every label travels with a full export; a folder export only takes what it uses.
       labels: [...labelNames.values()]
@@ -650,7 +650,7 @@ export class LibraryRepository {
   }
 
   /**
-   * Imports a parsed `.mytermlib` file.
+   * Imports a parsed `.shellcraft` file.
    *
    * - merge: folders match by ID, then by name under the same parent. Items match
    *   by ID, then by kind + title in the same folder. A matched item is updated
@@ -1088,7 +1088,7 @@ export class LibraryRepository {
       if (data.secret.action === 'set') {
         if (!sealed) {
           throw new LibraryError(
-            'Passwords can only be saved when the system keyring is available. MyTerminal will ask for it when you connect.'
+            'Passwords can only be saved when the system keyring is available. ShellCraft will ask for it when you connect.'
           )
         }
         this.storeSecret(id, sealed.scheme, sealed.data)

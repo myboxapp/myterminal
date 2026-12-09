@@ -47,8 +47,8 @@ function onSearchKey(event: KeyboardEvent): void {
 
 function onRootDrop(event: DragEvent): void {
   rootDrop.value = false
-  const itemId = event.dataTransfer?.getData('application/x-myterminal-item')
-  const folderId = event.dataTransfer?.getData('application/x-myterminal-folder')
+  const itemId = event.dataTransfer?.getData('application/x-shellcraft-item')
+  const folderId = event.dataTransfer?.getData('application/x-shellcraft-folder')
   if (itemId) void library.moveItem(itemId, null)
   else if (folderId) {
     const folder = library.folders.find((f) => f.id === folderId)

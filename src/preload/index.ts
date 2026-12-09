@@ -94,7 +94,7 @@ const api = {
     deleteLabel: (id: string) => invoke('library:deleteLabel', { id }),
     saveTag: (input: IpcRequest<'library:saveTag'>) => invoke('library:saveTag', input),
     deleteTag: (id: string) => invoke('library:deleteTag', { id }),
-    exportToFile: (folderId: string | null, format: 'mytermlib' | 'markdown') =>
+    exportToFile: (folderId: string | null, format: 'shellcraft' | 'markdown') =>
       invoke('library:export', { folderId, format }),
     importOpen: () => invoke('library:importOpen', undefined),
     importApply: (request: IpcRequest<'library:importApply'>) =>
@@ -165,6 +165,6 @@ const api = {
   }
 } as const
 
-export type MyTerminalApi = typeof api
+export type ShellCraftApi = typeof api
 
 contextBridge.exposeInMainWorld('api', api)

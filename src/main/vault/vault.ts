@@ -33,6 +33,7 @@ export interface Keyring {
 
 export const VAULT_SCHEME = 'vault'
 export const KEYRING_SCHEME = 'safeStorage'
+// Predates the rename to ShellCraft; changing it would make saved passwords unreadable.
 const SECRET_AAD = 'myterminal/secret'
 export const MIN_PASSWORD_LENGTH = 8
 export const DEFAULT_AUTO_LOCK_MINUTES = 15

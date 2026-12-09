@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { idSchema, itemSchema } from './library'
 
 /**
- * How MyTerminal signs in to a server.
+ * How ShellCraft signs in to a server.
  *
  * - auto: ssh-agent, then the default key files (~/.ssh/id_ed25519, id_ecdsa, id_rsa),
  *   then keyboard-interactive / password, like OpenSSH.

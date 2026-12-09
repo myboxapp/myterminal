@@ -1,10 +1,10 @@
 {
-  "name": "myterminal",
-  "productName": "MyTerminal",
+  "name": "shellcraft",
+  "productName": "ShellCraft",
   "version": "0.1.0",
   "description": "Terminal with workspaces, SSH, SFTP, tunnels and a searchable library of saved commands and scripts.",
   "license": "MIT",
-  "author": "MyTerminal contributors",
+  "author": "ShellCraft contributors",
   "homepage": "https://github.com/myboxapp/myterminal",
   "repository": {
     "type": "git",
@@ -13,7 +13,7 @@
   "bugs": {
     "url": "https://github.com/myboxapp/myterminal/issues"
   },
-  "desktopName": "myterminal.desktop",
+  "desktopName": "shellcraft.desktop",
   "main": "./out/main/index.js",
   "type": "module",
   "engines": {

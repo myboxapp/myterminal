@@ -114,7 +114,7 @@ onMounted(() => first.value?.focus())
       <form v-if="status?.state === 'none'" class="security__form" @submit.prevent="enable">
         <p class="security__text">
           A master password encrypts the whole library (commands, scripts, servers and saved
-          passwords) on disk. You'll enter it when MyTerminal starts, or let this device remember
+          passwords) on disk. You'll enter it when ShellCraft starts, or let this device remember
           it. <strong>If you forget it, the library can't be recovered</strong>, so keep an export.
         </p>
         <label class="mt-field">

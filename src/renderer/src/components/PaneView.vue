@@ -27,18 +27,18 @@ function newTabWith(profileId: string): void {
 }
 
 function onDragStart(event: DragEvent, tabId: string): void {
-  event.dataTransfer?.setData('application/x-myterminal-tab', tabId)
+  event.dataTransfer?.setData('application/x-shellcraft-tab', tabId)
   if (event.dataTransfer) event.dataTransfer.effectAllowed = 'move'
 }
 
 function onDragOver(event: DragEvent, index: number): void {
-  if (!event.dataTransfer?.types.includes('application/x-myterminal-tab')) return
+  if (!event.dataTransfer?.types.includes('application/x-shellcraft-tab')) return
   event.preventDefault()
   dropIndex.value = index
 }
 
 function onDrop(event: DragEvent, index: number): void {
-  const tabId = event.dataTransfer?.getData('application/x-myterminal-tab')
+  const tabId = event.dataTransfer?.getData('application/x-shellcraft-tab')
   dropIndex.value = null
   if (tabId) store.moveTab(tabId, props.pane.id, index)
 }

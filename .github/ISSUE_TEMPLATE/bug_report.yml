@@ -12,7 +12,7 @@ body:
   - type: input
     id: version
     attributes:
-      label: MyTerminal version
+      label: ShellCraft version
     validations:
       required: true
   - type: dropdown

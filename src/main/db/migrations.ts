@@ -213,7 +213,7 @@ export function migrate(db: Database.Database, target = LATEST_VERSION): void {
   const current = db.pragma('user_version', { simple: true }) as number
   if (current > LATEST_VERSION) {
     throw new Error(
-      `Library database is from a newer MyTerminal (schema ${current}, this build knows ${LATEST_VERSION}).`
+      `Library database is from a newer ShellCraft (schema ${current}, this build knows ${LATEST_VERSION}).`
     )
   }
   for (const migration of migrations) {

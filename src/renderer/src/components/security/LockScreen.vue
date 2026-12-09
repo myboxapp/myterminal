@@ -30,7 +30,7 @@ onMounted(() => input.value?.focus())
   <div class="lock" data-testid="lock-screen">
     <form class="lock__card" @submit.prevent="unlock">
       <div class="lock__icon" aria-hidden="true"><Lock :size="32" /></div>
-      <h1>MyTerminal is locked</h1>
+      <h1>ShellCraft is locked</h1>
       <p class="lock__hint">Enter your master password to open your library.</p>
       <input
         ref="input"

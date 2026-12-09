@@ -67,8 +67,8 @@ async function seed(v: Vault): Promise<string> {
 }
 
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), 'myterminal-vault-'))
-  dbPath = join(dir, 'myterminal.db')
+  dir = mkdtempSync(join(tmpdir(), 'shellcraft-vault-'))
+  dbPath = join(dir, 'shellcraft.db')
   vaultPath = join(dir, 'vault.json')
 })
 

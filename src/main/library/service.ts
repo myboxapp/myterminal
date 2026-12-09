@@ -3,6 +3,7 @@ import { readFile, stat, writeFile } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import { app, BrowserWindow, dialog, type IpcMainInvokeEvent } from 'electron'
 import {
+  LEGACY_LIBRARY_FILE_EXTENSION,
   LIBRARY_FILE_EXTENSION,
   MAX_IMPORT_BYTES,
   libraryToMarkdown,
@@ -63,12 +64,12 @@ function safeFileName(name: string): string {
 async function exportToFile(
   event: IpcMainInvokeEvent,
   folderId: string | null,
-  format: 'mytermlib' | 'markdown'
+  format: 'shellcraft' | 'markdown'
 ) {
   const data = repository().exportLibrary(folderId)
   const folderName = folderId ? data.folders.find((f) => f.id === folderId)?.name : undefined
   const stem = safeFileName(
-    folderName ? `myterminal-${folderName}` : `myterminal-library-${data.exportedAt.slice(0, 10)}`
+    folderName ? `shellcraft-${folderName}` : `shellcraft-library-${data.exportedAt.slice(0, 10)}`
   )
   const markdown = format === 'markdown'
   const options = {
@@ -79,7 +80,7 @@ async function exportToFile(
     ),
     filters: markdown
       ? [{ name: 'Markdown', extensions: ['md'] }]
-      : [{ name: 'MyTerminal library', extensions: [LIBRARY_FILE_EXTENSION] }]
+      : [{ name: 'ShellCraft library', extensions: [LIBRARY_FILE_EXTENSION] }]
   }
   const win = ownerWindow(event)
   const choice = win
@@ -87,7 +88,7 @@ async function exportToFile(
     : await dialog.showSaveDialog(options)
   if (choice.canceled || !choice.filePath) return { saved: false, items: data.items.length }
   const content = markdown
-    ? libraryToMarkdown(data, folderName ?? 'MyTerminal library')
+    ? libraryToMarkdown(data, folderName ?? 'ShellCraft library')
     : `${JSON.stringify(data, null, 2)}\n`
   await writeFile(choice.filePath, content, 'utf8')
   return { saved: true, fileName: basename(choice.filePath), items: data.items.length }
@@ -98,7 +99,10 @@ async function openImport(event: IpcMainInvokeEvent) {
     title: 'Import library',
     properties: ['openFile' as const],
     filters: [
-      { name: 'MyTerminal library', extensions: [LIBRARY_FILE_EXTENSION, 'json'] },
+      {
+        name: 'ShellCraft library',
+        extensions: [LIBRARY_FILE_EXTENSION, LEGACY_LIBRARY_FILE_EXTENSION, 'json']
+      },
       { name: 'All files', extensions: ['*'] }
     ]
   }
@@ -109,7 +113,7 @@ async function openImport(event: IpcMainInvokeEvent) {
   const path = choice.filePaths[0]
   if (choice.canceled || !path) return null
   if ((await stat(path)).size > MAX_IMPORT_BYTES) {
-    throw new UserFacingError('This file is too large to be a MyTerminal library export.')
+    throw new UserFacingError('This file is too large to be a ShellCraft library export.')
   }
   let file: LibraryFile
   try {

@@ -30,8 +30,8 @@ export interface Workspace {
   focusedPaneId: string
 }
 
-const THEME_KEY = 'myterminal.theme'
-const FONT_KEY = 'myterminal.fontSize'
+const THEME_KEY = 'shellcraft.theme'
+const FONT_KEY = 'shellcraft.fontSize'
 
 export const useWorkspaceStore = defineStore('workspaces', () => {
   const workspaces = ref<Workspace[]>([])

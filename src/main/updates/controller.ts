@@ -171,8 +171,8 @@ export function updateDisabledReason(env: {
 }): string | null {
   if (env.testMode) return 'Updates are off while testing.'
   if (!env.isPackaged) return 'Updates are off in development builds.'
-  if (env.vars['MYTERMINAL_DISABLE_UPDATES'] === '1') {
-    return 'Updates are turned off (MYTERMINAL_DISABLE_UPDATES).'
+  if (env.vars['SHELLCRAFT_DISABLE_UPDATES'] === '1') {
+    return 'Updates are turned off (SHELLCRAFT_DISABLE_UPDATES).'
   }
   if (env.platform === 'win32' && env.vars['PORTABLE_EXECUTABLE_DIR']) {
     return 'The portable version cannot update itself. Download the new version from GitHub.'

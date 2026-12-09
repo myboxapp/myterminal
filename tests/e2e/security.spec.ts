@@ -9,11 +9,11 @@ import {
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { MyTerminalApi } from '../../src/preload/index'
+import type { ShellCraftApi } from '../../src/preload/index'
 
 type AppWindow = Window & {
-  api: MyTerminalApi
-  __myterminal: { activeBufferText: () => string; tabCount: () => number }
+  api: ShellCraftApi
+  __shellcraft: { activeBufferText: () => string; tabCount: () => number }
 }
 
 const PASSWORD = 'e2e master password'
@@ -28,14 +28,14 @@ async function launch(): Promise<void> {
     args: ['.', ...(process.platform === 'linux' && process.env.CI ? ['--no-sandbox'] : [])],
     env: {
       ...process.env,
-      MYTERMINAL_TEST: '1',
-      MYTERMINAL_USER_DATA: userData,
+      SHELLCRAFT_TEST: '1',
+      SHELLCRAFT_USER_DATA: userData,
       ...(process.platform === 'win32' ? { APPDATA: userData } : { HOME: userData })
     }
   })
   page = await app.firstWindow()
-  await expect(page).toHaveTitle('MyTerminal')
-  await page.waitForFunction(() => '__myterminal' in window)
+  await expect(page).toHaveTitle('ShellCraft')
+  await page.waitForFunction(() => '__shellcraft' in window)
 }
 
 async function restart(): Promise<void> {
@@ -43,10 +43,10 @@ async function restart(): Promise<void> {
   await launch()
 }
 
-const dbBytes = () => readFileSync(join(userData, 'myterminal.db'))
+const dbBytes = () => readFileSync(join(userData, 'shellcraft.db'))
 
 test.beforeEach(async () => {
-  userData = mkdtempSync(join(tmpdir(), 'myterminal-e2e-'))
+  userData = mkdtempSync(join(tmpdir(), 'shellcraft-e2e-'))
   await launch()
 })
 
@@ -93,7 +93,7 @@ test('sets a master password, locks, unlocks, and keeps the file encrypted', asy
     (window as unknown as AppWindow).api.library.snapshot()
   )
   expect(whileLocked).toMatchObject({ ok: false, error: { message: 'The library is locked.' } })
-  expect(await page.evaluate(() => (window as unknown as AppWindow).__myterminal.tabCount())).toBe(
+  expect(await page.evaluate(() => (window as unknown as AppWindow).__shellcraft.tabCount())).toBe(
     1
   )
 

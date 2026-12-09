@@ -133,7 +133,7 @@ onMounted(async () => {
   await ssh.init()
   remote.init()
   if (app.info?.testMode) {
-    ;(window as unknown as { __myterminal: unknown }).__myterminal = {
+    ;(window as unknown as { __shellcraft: unknown }).__shellcraft = {
       activeBufferText: () =>
         store.activeTab ? store.registry.bufferText(store.activeTab.sessionId) : '',
       tabCount: () => document.querySelectorAll('[data-testid="tab"]').length

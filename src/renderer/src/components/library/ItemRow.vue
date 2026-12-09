@@ -44,7 +44,7 @@ function onKey(event: KeyboardEvent): void {
 }
 
 function onDragStart(event: DragEvent): void {
-  event.dataTransfer?.setData('application/x-myterminal-item', props.item.id)
+  event.dataTransfer?.setData('application/x-shellcraft-item', props.item.id)
   if (event.dataTransfer) event.dataTransfer.effectAllowed = 'move'
 }
 </script>

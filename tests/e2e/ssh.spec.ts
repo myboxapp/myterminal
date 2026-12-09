@@ -11,15 +11,16 @@ import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import ssh2, { type Connection, type ServerConfig } from 'ssh2'
-import type { MyTerminalApi } from '../../src/preload/index'
+import type { ShellCraftApi } from '../../src/preload/index'
+import { generateEd25519 } from '../helpers/ssh-keys'
 
 type AppWindow = Window & {
-  api: MyTerminalApi
-  __myterminal: { activeBufferText: () => string; tabCount: () => number }
+  api: ShellCraftApi
+  __shellcraft: { activeBufferText: () => string; tabCount: () => number }
 }
 
-const { Server, utils } = ssh2
-const hostKey = utils.generateKeyPairSync('ed25519')
+const { Server } = ssh2
+const hostKey = generateEd25519()
 
 let app: ElectronApplication
 let page: Page
@@ -76,7 +77,7 @@ function startServer(): Promise<number> {
 
 test.beforeEach(async () => {
   port = await startServer()
-  userData = mkdtempSync(join(tmpdir(), 'myterminal-e2e-'))
+  userData = mkdtempSync(join(tmpdir(), 'shellcraft-e2e-'))
   // The app reads ~/.ssh/config from here.
   mkdirSync(join(userData, '.ssh'))
   writeFileSync(
@@ -87,8 +88,8 @@ test.beforeEach(async () => {
     args: ['.', ...(process.platform === 'linux' && process.env.CI ? ['--no-sandbox'] : [])],
     env: {
       ...process.env,
-      MYTERMINAL_TEST: '1',
-      MYTERMINAL_USER_DATA: userData,
+      SHELLCRAFT_TEST: '1',
+      SHELLCRAFT_USER_DATA: userData,
       HOME: userData,
       USERPROFILE: userData,
       SSH_AUTH_SOCK: ''
@@ -96,7 +97,7 @@ test.beforeEach(async () => {
   })
   page = await app.firstWindow()
   await expect(page.locator('.xterm')).toHaveCount(1)
-  await page.waitForFunction(() => '__myterminal' in window)
+  await page.waitForFunction(() => '__shellcraft' in window)
 })
 
 test.afterEach(async () => {
@@ -106,7 +107,7 @@ test.afterEach(async () => {
 })
 
 const buffer = (): Promise<string> =>
-  page.evaluate(() => (window as unknown as AppWindow).__myterminal.activeBufferText())
+  page.evaluate(() => (window as unknown as AppWindow).__shellcraft.activeBufferText())
 
 async function typeLine(text: string): Promise<void> {
   await page.keyboard.type(text)
