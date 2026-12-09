@@ -64,7 +64,11 @@ linux:
   target: [AppImage]
   category: System
   artifactName: ${productName}-${version}-${arch}.${ext}
+# Releases on GitHub are also the auto-update feed: electron-builder bakes this into
+# app-update.yml, and the release workflow uploads the installer, its .blockmap and
+# latest.yml. electron-updater ignores draft releases, so tag builds publish directly.
 publish:
   provider: github
   owner: myboxapp
   repo: myterminal
+  releaseType: release

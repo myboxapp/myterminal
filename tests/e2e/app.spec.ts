@@ -68,11 +68,20 @@ test('keeps the renderer locked down', async () => {
     'shells',
     'ssh',
     'tunnels',
+    'updates',
     'window'
   ])
 
   const pong = await page.evaluate(() => (window as unknown as AppWindow).api.app.ping('e2e'))
   expect(pong).toMatchObject({ ok: true, data: { reply: 'pong: e2e' } })
+})
+
+test('keeps auto-update off in test builds and says why', async () => {
+  const status = await page.evaluate(() => (window as unknown as AppWindow).api.updates.status())
+  expect(status).toMatchObject({ ok: true, data: { state: 'disabled' } })
+  await page.getByTestId('status-version').click()
+  await expect(page.getByTestId('update-status')).toHaveText('Updates are off while testing.')
+  await expect(page.getByTestId('update-install')).toHaveCount(0)
 })
 
 test('runs a command in the default shell', async () => {

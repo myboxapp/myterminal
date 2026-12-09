@@ -25,6 +25,7 @@ import {
   tunnelStatusSchema
 } from './remote'
 import { passwordSchema, securitySettingsSchema, securityStatusSchema } from './security'
+import { updateStatusSchema } from './updates'
 import { EXPORT_FORMATS, IMPORT_MODES, importSummarySchema } from './exchange'
 import {
   serverInputSchema,
@@ -357,7 +358,12 @@ export const ipcContract = {
     request: z.object({ remember: z.boolean() }),
     response: securityStatusSchema
   },
-  'security:updateSettings': { request: securitySettingsSchema, response: securityStatusSchema }
+  'security:updateSettings': { request: securitySettingsSchema, response: securityStatusSchema },
+  'update:status': { request: z.undefined(), response: updateStatusSchema },
+  /** Checks GitHub Releases now; a found update downloads in the background. */
+  'update:check': { request: z.undefined(), response: updateStatusSchema },
+  /** Quits and installs a downloaded update. */
+  'update:install': { request: z.undefined(), response: z.object({ installing: z.boolean() }) }
 } as const satisfies Record<IpcChannelName, { request: z.ZodType; response: z.ZodType }>
 
 export const ipcSendContract = {
@@ -378,7 +384,8 @@ export const ipcEventContract = {
   'ssh:ready': z.object({ sessionId, serverId: idSchema.nullable() }),
   'sftp:transfer': transferSchema,
   'tunnel:status': tunnelStatusSchema,
-  'security:changed': securityStatusSchema
+  'security:changed': securityStatusSchema,
+  'update:changed': updateStatusSchema
 } as const satisfies Record<IpcEventChannelName, z.ZodType>
 
 export type IpcContract = typeof ipcContract

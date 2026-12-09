@@ -1,11 +1,17 @@
 name: Release
 
+# Push a tag like v0.2.0 (matching package.json "version") to publish a release.
+# Installed apps find it through latest.yml and update themselves.
 on:
   push:
     tags: ['v*']
 
 permissions:
   contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   release-windows:
@@ -16,10 +22,28 @@ jobs:
         with:
           node-version: 22
           cache: npm
+      - name: Check the tag matches package.json
+        shell: bash
+        run: |
+          version=$(node -p "require('./package.json').version")
+          if [ "${GITHUB_REF_NAME}" != "v${version}" ]; then
+            echo "::error::Tag ${GITHUB_REF_NAME} does not match package.json version ${version}. Bump the version, commit, then tag v${version}."
+            exit 1
+          fi
       - run: npm ci
       - run: npm run build
-      # Uploads the installer to a draft GitHub Release for the tag.
+      # Builds the NSIS installer and portable exe, then uploads them with the
+      # .blockmap and latest.yml (the update feed) to the GitHub Release for the tag.
       # Code signing (SignPath Foundation) is added before v1.0.
       - run: npx electron-builder --win --publish always
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Check the update feed was published
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release view "${GITHUB_REF_NAME}" --repo "${GITHUB_REPOSITORY}" --json assets,isDraft \
+            --jq '{draft: .isDraft, assets: [.assets[].name]}'
+          gh release view "${GITHUB_REF_NAME}" --repo "${GITHUB_REPOSITORY}" --json assets \
+            --jq '.assets[].name' | grep -qx 'latest.yml'

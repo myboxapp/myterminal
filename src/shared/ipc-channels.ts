@@ -64,7 +64,10 @@ export const IPC_CHANNELS = [
   'security:change',
   'security:disable',
   'security:setRemember',
-  'security:updateSettings'
+  'security:updateSettings',
+  'update:status',
+  'update:check',
+  'update:install'
 ] as const
 
 /** Fire-and-forget channels (renderer sends, main validates, no reply). */
@@ -78,7 +81,8 @@ export const IPC_EVENT_CHANNELS = [
   'ssh:ready',
   'sftp:transfer',
   'tunnel:status',
-  'security:changed'
+  'security:changed',
+  'update:changed'
 ] as const
 
 export type IpcChannelName = (typeof IPC_CHANNELS)[number]

@@ -156,6 +156,12 @@ const api = {
     updateSettings: (settings: IpcRequest<'security:updateSettings'>) =>
       invoke('security:updateSettings', settings),
     onChanged: (listener: Listener<'security:changed'>) => subscribe('security:changed', listener)
+  },
+  updates: {
+    status: () => invoke('update:status', undefined),
+    check: () => invoke('update:check', undefined),
+    install: () => invoke('update:install', undefined),
+    onChanged: (listener: Listener<'update:changed'>) => subscribe('update:changed', listener)
   }
 } as const
 
