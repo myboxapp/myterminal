@@ -62,7 +62,7 @@ jobs:
       - run: npm run package:win
       - uses: actions/upload-artifact@v4
         with:
-          name: MyTerminal-windows
+          name: ShellCraft-windows
           path: |
             dist/*.exe
             dist/latest.yml

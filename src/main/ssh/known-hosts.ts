@@ -36,7 +36,7 @@ export type HostKeyStatus =
   /** A different key of the same type was trusted before: possible attack. */
   | { status: 'changed'; previous: { fingerprint: string; firstSeenAt: number } }
 
-/** Host keys MyTerminal trusts, stored in the library database. */
+/** Host keys ShellCraft trusts, stored in the library database. */
 export class KnownHosts {
   constructor(
     private readonly db: Db,
@@ -113,7 +113,7 @@ function hostMatches(field: string, name: string): boolean {
 /**
  * True when an OpenSSH known_hosts file already lists this exact key for the
  * host, so servers you already use with OpenSSH don't prompt again. Only
- * positive matches count; a mismatch there is left to MyTerminal's own check.
+ * positive matches count; a mismatch there is left to ShellCraft's own check.
  */
 export function matchesOpenSshKnownHosts(
   content: string,

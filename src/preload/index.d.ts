@@ -1,8 +1,8 @@
-import type { MyTerminalApi } from './index'
+import type { ShellCraftApi } from './index'
 
 declare global {
   interface Window {
-    api: MyTerminalApi
+    api: ShellCraftApi
   }
 }
 

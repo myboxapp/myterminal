@@ -14,7 +14,7 @@ export function registerIpcHandlers(): void {
       version: app.getVersion(),
       platform: process.platform as 'win32' | 'linux' | 'darwin',
       arch: process.arch,
-      testMode: process.env['MYTERMINAL_TEST'] === '1',
+      testMode: process.env['SHELLCRAFT_TEST'] === '1',
       versions: {
         electron: process.versions.electron,
         chrome: process.versions.chrome,

@@ -32,7 +32,7 @@ function attrsOf(st: fs.Stats) {
 }
 
 /**
- * Serves SFTP from a local folder. Only what MyTerminal uses, kept simple:
+ * Serves SFTP from a local folder. Only what ShellCraft uses, kept simple:
  * paths are resolved inside `root` and can't climb out of it.
  */
 function serveSftp(sftp: SFTPWrapper, root: string): void {

@@ -25,7 +25,7 @@ const keyring: Keyring = {
 let instance: Vault | null = null
 
 export function libraryPath(): string {
-  return join(app.getPath('userData'), 'myterminal.db')
+  return join(app.getPath('userData'), 'shellcraft.db')
 }
 
 /** The vault that owns the library database. Available once startVault() resolved. */
@@ -40,7 +40,7 @@ export async function startVault(): Promise<Vault> {
     vaultPath: join(app.getPath('userData'), 'vault.json'),
     keyring,
     // e2e tests set and change passwords many times; keep them quick.
-    ...(process.env['MYTERMINAL_TEST'] === '1' ? { kdfCost: { N: 2 ** 12, r: 8, p: 1 } } : {})
+    ...(process.env['SHELLCRAFT_TEST'] === '1' ? { kdfCost: { N: 2 ** 12, r: 8, p: 1 } } : {})
   })
   await created.start()
   instance = created

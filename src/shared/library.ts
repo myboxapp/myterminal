@@ -24,7 +24,7 @@ export const itemKindSchema = z.enum(ITEM_KINDS)
 export const TEXT_ITEM_KINDS = ['command', 'snippet', 'script'] as const
 export type TextItemKind = (typeof TEXT_ITEM_KINDS)[number]
 
-/** Script languages, matching the shells MyTerminal runs (see shell profiles). */
+/** Script languages, matching the shells ShellCraft runs (see shell profiles). */
 export const SCRIPT_LANGUAGES = ['powershell', 'cmd', 'bash', 'sh', 'zsh'] as const
 export type ScriptLanguage = (typeof SCRIPT_LANGUAGES)[number]
 export const scriptLanguageSchema = z.enum(SCRIPT_LANGUAGES)

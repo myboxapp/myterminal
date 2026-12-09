@@ -8,10 +8,18 @@ import { registerSshHandlers, sshManager } from './ssh/service'
 import { registerSecurityHandlers, startVault } from './vault/service'
 import { registerUpdateHandlers, startUpdateChecks } from './updates/service'
 import { createMainWindow } from './windows'
+import { migrateLegacyUserData } from './migrate/legacy-data'
 
 // Tests run against a throwaway profile so they never touch a real library.
-if (process.env['MYTERMINAL_TEST'] === '1' && process.env['MYTERMINAL_USER_DATA']) {
-  app.setPath('userData', process.env['MYTERMINAL_USER_DATA'])
+if (process.env['SHELLCRAFT_TEST'] === '1' && process.env['SHELLCRAFT_USER_DATA']) {
+  app.setPath('userData', process.env['SHELLCRAFT_USER_DATA'])
+} else {
+  // The app was called MyTerminal before; bring its library and settings along.
+  try {
+    migrateLegacyUserData(app.getPath('appData'), app.getPath('userData'))
+  } catch (error) {
+    console.error('Could not move MyTerminal data to ShellCraft:', error)
+  }
 }
 
 // One instance; a second launch focuses the existing window.
@@ -29,7 +37,7 @@ if (!app.requestSingleInstanceLock()) {
   app.on('web-contents-created', (_event, contents) => hardenWebContents(contents))
 
   void app.whenReady().then(async () => {
-    app.setAppUserModelId('io.github.myboxapp.myterminal')
+    app.setAppUserModelId('io.github.myboxapp.shellcraft')
     // No application menu: its default accelerators (Ctrl+R reload, Ctrl+W close,
     // Ctrl+Shift+I devtools...) would steal keys that belong to the shell.
     Menu.setApplicationMenu(null)
@@ -43,7 +51,7 @@ if (!app.requestSingleInstanceLock()) {
       await startVault()
     } catch (error) {
       dialog.showErrorBox(
-        'MyTerminal cannot open its library',
+        'ShellCraft cannot open its library',
         error instanceof Error ? error.message : String(error)
       )
       app.exit(1)

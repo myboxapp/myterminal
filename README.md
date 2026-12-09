@@ -1,8 +1,8 @@
-# MyTerminal
+# ShellCraft
 
 A desktop terminal for Windows and Linux with workspaces, split panes, SSH, SFTP, port forwarding and a searchable library of saved commands, snippets, scripts and servers.
 
-![MyTerminal with split panes and workspaces](docs/screenshot.png)
+![ShellCraft with split panes and workspaces](docs/screenshot.png)
 
 > **Status:** Phase 6 (master password). Workspaces, split panes, per-pane tabs, local shells, the saved-command library, import/export, SSH, SFTP, port forwarding and the master password work. Polish and the Windows release come next.
 
@@ -22,14 +22,14 @@ Save commands, snippets and scripts in folders and find them again fast.
 
 Use the **⋯** menu at the top of the library, or right-click a folder.
 
-- **Export** the whole library, or one folder, to a `.mytermlib` file (versioned JSON). Labels and tags travel by name, so the file merges into any library.
-- **Import** a `.mytermlib` file in one of two ways. Before anything changes, you see how many items each option adds, updates and skips.
+- **Export** the whole library, or one folder, to a `.shellcraft` file (versioned JSON). Labels and tags travel by name, so the file merges into any library.
+- **Import** a `.shellcraft` file (or a `.mytermlib` file from MyTerminal) in one of two ways. Before anything changes, you see how many items each option adds, updates and skips.
   - **Merge into my library**: matches folders by name and items by ID, or by title in the same folder. A newer copy in the file replaces an older one.
   - **Import as a new folder**: adds everything as copies.
 - **Markdown cheat sheet**: exports the library or a folder as a readable `.md` file grouped by folder.
 - **Shell history**: pick commands from your bash, zsh, PowerShell or Git Bash history and save them as library commands. Lines already in the library are skipped.
 
-The library is stored in `myterminal.db` (SQLite with full-text search) in the app's data folder. Set a master password to encrypt it (see [Master password](#master-password)).
+The library is stored in `shellcraft.db` (SQLite with full-text search) in the app's data folder. Set a master password to encrypt it (see [Master password](#master-password)).
 
 ## SSH
 
@@ -37,14 +37,14 @@ Save servers in the library next to your commands, or connect to one right away.
 
 - **Connect:** double-click a server, or press **Ctrl+Shift+R** and type `user@host:port` (or part of a saved server's name). From that box, **Ctrl+Enter** saves the address to the library. SSH tabs show an `SSH` badge in the colour of the server's first label.
 - **Sign in** the way OpenSSH does: ssh-agent (the Windows OpenSSH agent, Pageant, or `SSH_AUTH_SOCK`), a key file, keyboard-interactive (2FA codes), then password. Passwords, passphrases and codes are asked right in the terminal.
-- **Keys stay on disk:** a server only stores the path to its private key file. Passwords and passphrases can be saved and never leave the main process. With a master password they are encrypted with it; without one, with your system keyring (Windows DPAPI, or the Secret Service keyring on Linux). With neither, MyTerminal asks each time.
+- **Keys stay on disk:** a server only stores the path to its private key file. Passwords and passphrases can be saved and never leave the main process. With a master password they are encrypted with it; without one, with your system keyring (Windows DPAPI, or the Secret Service keyring on Linux). With neither, ShellCraft asks each time.
 - **Host keys** are trusted on first use, like OpenSSH, and a changed key shows a loud warning and disconnects unless you type `replace`. Keys already in `~/.ssh/known_hosts` are trusted. Each server's editor can forget its key.
 - **Jump hosts:** pick another saved server to connect through (chains of up to 5).
 - **Per server:** a folder to start in and a command to run after login.
 - **Keep-alive** every 15 seconds. When a connection drops, press Enter in the tab to reconnect. Splitting an SSH tab opens another session to the same server.
 - **Import** servers from `~/.ssh/config` (⋯ menu): `HostName`, `User`, `Port`, `IdentityFile` and `ProxyJump` are read.
 - **Run on servers:** right-click a command or a bash/sh/zsh script and choose **Run on servers...**. Each server runs it in its own tab of a new workspace and shows the exit code; press Enter afterwards for a shell there.
-- Servers travel in `.mytermlib` exports with their settings and saved port forwards, never with passwords.
+- Servers travel in `.shellcraft` exports with their settings and saved port forwards, never with passwords.
 
 ## Files and tunnels
 
@@ -55,20 +55,24 @@ Press **Ctrl+Shift+U** (or **Files & tunnels** in the status bar) to open the si
 
 ## Master password
 
-Click **Not protected** in the status bar (or the hint at the top of the library) to set a master password. MyTerminal then encrypts the whole library file, and asks for the password when it starts.
+Click **Not protected** in the status bar (or the hint at the top of the library) to set a master password. ShellCraft then encrypts the whole library file, and asks for the password when it starts.
 
-- **What is encrypted:** the entire `myterminal.db` (SQLCipher format, AES-256), including commands, scripts, servers, port forwards and trusted host keys. Saved server passwords get a second layer: AES-256-GCM with a separate data key.
+- **What is encrypted:** the entire `shellcraft.db` (SQLCipher format, AES-256), including commands, scripts, servers, port forwards and trusted host keys. Saved server passwords get a second layer: AES-256-GCM with a separate data key.
 - **Keys:** the password goes through scrypt (N=2^17, r=8, p=1, random salt) to a 32-byte master key. The database key and the key that wraps the data key are derived from it. The salt and lock settings live in `vault.json` next to the database; it holds nothing secret.
-- **Remember on this device:** stores the master key with your system keyring, so MyTerminal opens without asking under your OS account. Not offered on Linux without a keyring.
+- **Remember on this device:** stores the master key with your system keyring, so ShellCraft opens without asking under your OS account. Not offered on Linux without a keyring.
 - **Locking:** **Ctrl+Shift+K** or **Lock now** closes the database and wipes the keys from memory. It also locks after the computer has been idle for a chosen time (15 minutes by default) and when the computer sleeps or the screen locks. Terminals and SSH tabs keep running behind the lock screen.
 - **Change or remove** the password from the same dialog. Removing it decrypts the file and moves saved passwords back to the system keyring (or forgets them if there is none).
-- **No recovery:** a forgotten master password can't be reset. Keep a `.mytermlib` export as a backup.
+- **No recovery:** a forgotten master password can't be reset. Keep a `.shellcraft` export as a backup.
+
+## Coming from MyTerminal
+
+ShellCraft was called MyTerminal before. The first time ShellCraft starts, it moves the old data folder (`%APPDATA%\MyTerminal` on Windows, `~/.config/MyTerminal` on Linux) to `ShellCraft`, so your library, master password settings, saved passwords and layout come along. On Linux, server passwords saved in the system keyring without a master password are filed under the old app name and may be asked for once more. Old `.mytermlib` exports still import. The old MyTerminal install is a separate app; uninstall it from Windows Settings once ShellCraft works.
 
 ## Updates
 
 The installed Windows app keeps itself up to date from [GitHub Releases](https://github.com/myboxapp/myterminal/releases). It checks 15 seconds after it starts and every 6 hours, downloads a new version in the background, and shows **Restart to update to x.y.z** in the status bar. Click it to install now (open terminals close), or keep working: the update installs the next time you quit. Click the version number in the status bar to check right away.
 
-The portable exe, development builds and Linux don't update themselves. Set `MYTERMINAL_DISABLE_UPDATES=1` to turn checks off.
+The portable exe, development builds and Linux don't update themselves. Set `SHELLCRAFT_DISABLE_UPDATES=1` to turn checks off.
 
 ## Keyboard shortcuts
 

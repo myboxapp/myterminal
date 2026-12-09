@@ -17,7 +17,7 @@ function updates(): UpdateController {
       currentVersion: app.getVersion(),
       disabledReason: updateDisabledReason({
         isPackaged: app.isPackaged,
-        testMode: process.env['MYTERMINAL_TEST'] === '1',
+        testMode: process.env['SHELLCRAFT_TEST'] === '1',
         platform: process.platform,
         vars: process.env
       }),

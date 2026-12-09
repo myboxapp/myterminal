@@ -1,6 +1,6 @@
 # Stubs
 
-Local stand-ins for optional native dependencies that MyTerminal does not need.
+Local stand-ins for optional native dependencies that ShellCraft does not need.
 
 - `cpu-features`: optional dependency of `ssh2`, used only to pick a preferred
   cipher order. It is a native (nan) addon that would have to be rebuilt for

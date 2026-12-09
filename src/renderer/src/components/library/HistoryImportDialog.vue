@@ -81,7 +81,7 @@ onMounted(() => (filterInput.value ?? cancelButton.value)?.focus())
     >
       <h2>Import from shell history</h2>
       <p v-if="history.entries.length === 0" class="meta">
-        No shell history found. MyTerminal reads bash and zsh history on Linux, and PowerShell (and
+        No shell history found. ShellCraft reads bash and zsh history on Linux, and PowerShell (and
         Git Bash) history on Windows.
       </p>
       <template v-else>
