@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="a-bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#262a35"/><stop offset="1" stop-color="#121418"/>
+    </linearGradient>
+    <linearGradient id="a-steel" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#c3cad8"/><stop offset="0.18" stop-color="#8e97aa"/><stop offset="1" stop-color="#4b5263"/>
+    </linearGradient>
+    <linearGradient id="a-blue" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#7fb4ff"/><stop offset="1" stop-color="#3b7fe6"/>
+    </linearGradient>
+    <linearGradient id="a-hot" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#ffd36b"/><stop offset="1" stop-color="#ff8a3d"/>
+    </linearGradient>
+    <filter id="a-glow" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="10" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+  <rect x="16" y="16" width="480" height="480" rx="108" fill="url(#a-bg)"/>
+  <rect x="17.5" y="17.5" width="477" height="477" rx="106.5" fill="none" stroke="#ffffff" stroke-opacity="0.08" stroke-width="3"/>
+  <!-- prompt chevron -->
+  <polyline points="128,104 226,170 128,236" fill="none" stroke="url(#a-blue)" stroke-width="46" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- glowing cursor, hot metal -->
+  <rect x="262" y="196" width="118" height="40" rx="12" fill="url(#a-hot)" filter="url(#a-glow)"/>
+  <g stroke="#ffc35a" stroke-width="10" stroke-linecap="round">
+    <line x1="402" y1="170" x2="426" y2="146"/>
+    <line x1="412" y1="206" x2="444" y2="200"/>
+    <line x1="352" y1="160" x2="360" y2="130"/>
+  </g>
+  <!-- anvil -->
+  <path d="M84 276 C140 280 168 268 180 262 L408 262 L408 318 L356 318 C336 330 328 348 328 370 L328 388 L372 388 L372 424 L152 424 L152 388 L196 388 L196 370 C196 348 188 330 168 318 C130 314 98 300 84 276 Z" fill="url(#a-steel)"/>
+  <rect x="180" y="262" width="228" height="10" fill="#e6ebf3" opacity="0.55"/>
+</svg>

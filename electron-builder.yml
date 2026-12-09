@@ -45,6 +45,8 @@ electronFuses:
   onlyLoadAppFromAsar: true
   enableCookieEncryption: true
 win:
+  # App icon: edit build/icon.svg, then run `node scripts/build-icons.mjs`.
+  icon: build/icon.ico
   target:
     - target: nsis
       arch: [x64]
@@ -61,6 +63,7 @@ portable:
   artifactName: ${productName}-${version}-${arch}-portable.${ext}
 # Linux installers are planned for a later phase; this target exists for local testing.
 linux:
+  icon: build/icon.png
   target: [AppImage]
   category: System
   artifactName: ${productName}-${version}-${arch}.${ext}
