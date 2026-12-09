@@ -48,7 +48,7 @@
     "better-sqlite3-multiple-ciphers": "13.2.0",
     "electron-updater": "6.8.11",
     "node-pty": "1.1.0",
-    "pinia": "3.0.2",
+    "pinia": "4.1.0",
     "ssh2": "1.17.0",
     "vue": "3.5.47",
     "zod": "4.6.7"
