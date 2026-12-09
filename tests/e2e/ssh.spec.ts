@@ -12,14 +12,15 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import ssh2, { type Connection, type ServerConfig } from 'ssh2'
 import type { ShellCraftApi } from '../../src/preload/index'
+import { generateEd25519 } from '../helpers/ssh-keys'
 
 type AppWindow = Window & {
   api: ShellCraftApi
   __shellcraft: { activeBufferText: () => string; tabCount: () => number }
 }
 
-const { Server, utils } = ssh2
-const hostKey = utils.generateKeyPairSync('ed25519')
+const { Server } = ssh2
+const hostKey = generateEd25519()
 
 let app: ElectronApplication
 let page: Page

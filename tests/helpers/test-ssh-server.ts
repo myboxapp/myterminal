@@ -7,6 +7,7 @@ import {
 } from 'node:net'
 import { join, posix } from 'node:path'
 import ssh2, { type Connection, type ServerConfig, type SFTPWrapper } from 'ssh2'
+import { generateEd25519 } from './ssh-keys'
 
 const { Server, utils } = ssh2
 const { OPEN_MODE, STATUS_CODE } = utils.sftp
@@ -18,7 +19,7 @@ export interface TestSshServer {
   close(): Promise<void>
 }
 
-const hostKey = utils.generateKeyPairSync('ed25519')
+const hostKey = generateEd25519()
 
 function attrsOf(st: fs.Stats) {
   return {

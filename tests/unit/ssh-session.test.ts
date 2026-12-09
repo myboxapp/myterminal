@@ -6,12 +6,13 @@ import { checkKey } from '../../src/main/ssh/keys'
 import { hostKeyFromBlob, KnownHosts } from '../../src/main/ssh/known-hosts'
 import { SshManager } from '../../src/main/ssh/manager'
 import { CONNECTION_FAILED, type Hop, type SshDeps } from '../../src/main/ssh/session'
+import { generateEd25519 } from '../helpers/ssh-keys'
 
 const { Server, Client, utils } = ssh2
 
-const hostKey = utils.generateKeyPairSync('ed25519')
-const otherHostKey = utils.generateKeyPairSync('ed25519')
-const userKey = utils.generateKeyPairSync('ed25519', {
+const hostKey = generateEd25519()
+const otherHostKey = generateEd25519()
+const userKey = generateEd25519({
   passphrase: 'open sesame',
   cipher: 'aes256-ctr',
   rounds: 4
