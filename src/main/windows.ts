@@ -3,6 +3,8 @@ import { BrowserWindow, app } from 'electron'
 import { ptyManager } from './pty'
 import { sshManager } from './ssh/service'
 import { hardenWebContents } from './security'
+import iconIco from '../../build/icon.ico?asset'
+import iconPng from '../../build/icon.png?asset'
 
 const windows = new Set<BrowserWindow>()
 
@@ -14,6 +16,9 @@ export function createMainWindow(): BrowserWindow {
     minHeight: 480,
     show: false,
     title: 'ShellCraft',
+    // The installed exe carries the icon too, but `npm run dev` runs electron.exe,
+    // and Linux windows have no exe icon: set it on the window as well.
+    icon: process.platform === 'win32' ? iconIco : iconPng,
     backgroundColor: '#1b1d23',
     autoHideMenuBar: true,
     webPreferences: {
