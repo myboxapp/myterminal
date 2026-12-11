@@ -76,6 +76,18 @@ export function acpModels(session: AcpSession): AiModel[] {
   }))
 }
 
+/** Text of a tool call's content (shown when it failed). */
+function toolCallText(content: unknown): string {
+  if (!Array.isArray(content)) return ''
+  return content
+    .map((c: { content?: { type?: string; text?: string }; text?: string }) =>
+      c?.content?.type === 'text' ? (c.content.text ?? '') : (c?.text ?? '')
+    )
+    .filter(Boolean)
+    .join(' ')
+    .slice(0, 400)
+}
+
 /** Picks the answer to an ACP permission request. Exported for tests. */
 export function choosePermission(params: unknown): string | null {
   const p = params as {
@@ -86,8 +98,13 @@ export function choosePermission(params: unknown): string | null {
   const call = p?.toolCall
   const label = `${call?.name ?? ''} ${call?.title ?? ''} ${call?.toolCallId ?? ''}`
   // Our own tools ask the user in ShellCraft; anything else the agent wants to do itself is refused.
-  const wanted = isShellCraftTool(label) ? 'allow_once' : 'reject_once'
-  return options.find((o) => o.kind === wanted && o.optionId)?.optionId ?? null
+  const ours = isShellCraftTool(label)
+  const kinds = ours ? ['allow_once', 'allow_always'] : ['reject_once', 'reject_always']
+  for (const kind of kinds) {
+    const option = options.find((o) => o.kind === kind && o.optionId)
+    if (option?.optionId) return option.optionId
+  }
+  return null
 }
 
 function acpError(name: string, error: unknown): Error {
@@ -155,6 +172,7 @@ export class AcpAgent implements Agent {
   private emit: TurnContext['emit'] = () => {}
   private replaying = false
   private readonly ownCalls = new Set<string>()
+  private readonly titles = new Map<string, string>()
 
   constructor(
     private readonly name: string,
@@ -242,16 +260,18 @@ export class AcpAgent implements Agent {
       return
     }
     if (kind === 'tool_call' || kind === 'tool_call_update') {
-      const title = String(update['title'] ?? '')
-      const id = String(update['toolCallId'] ?? title)
+      const id = String(update['toolCallId'] ?? update['title'] ?? '')
+      const title = String(update['title'] || this.titles.get(id) || 'Tool')
+      this.titles.set(id, title)
       // ShellCraft's own tools are shown by the sidebar already.
       if (kind === 'tool_call' && isShellCraftTool(`${title} ${id}`)) this.ownCalls.add(id)
       if (this.ownCalls.has(id)) return
       const status = update['status']
+      const detail = status === 'failed' ? toolCallText(update['content']) : ''
       this.emit({
         type: 'activity',
         id,
-        title,
+        title: detail ? `${title}: ${detail}` : title,
         status: status === 'completed' ? 'done' : status === 'failed' ? 'failed' : 'running'
       })
     }

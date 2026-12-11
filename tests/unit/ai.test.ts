@@ -14,7 +14,7 @@ import {
   parseClaudeHelp
 } from '../../src/main/ai/agents/claude-code'
 import { CodexAgent, codexError, parseCodexModels } from '../../src/main/ai/agents/codex'
-import { acpModels, choosePermission } from '../../src/main/ai/agents/acp'
+import { AcpAgent, acpModels, choosePermission } from '../../src/main/ai/agents/acp'
 import { OpenAiAgent, openAiModels } from '../../src/main/ai/agents/openai'
 import { claudeModels, inspectConnection } from '../../src/main/ai/inspect'
 import { bufferLines, clip, keySequence } from '../../src/renderer/src/lib/ai-text'
@@ -510,10 +510,63 @@ describe('ACP permissions', () => {
       'yes'
     )
   })
+  it('recognises how Antigravity and Gemini name ShellCraft tools', () => {
+    expect(choosePermission({ toolCall: { title: 'MCP Tool list_terminals' }, options })).toBe(
+      'yes'
+    )
+    expect(
+      choosePermission({ toolCall: { title: 'run_command (shellcraft MCP Server)' }, options })
+    ).toBe('yes')
+    expect(
+      choosePermission({
+        toolCall: { title: 'MCP Tool read_terminal' },
+        options: [{ optionId: 'always', kind: 'allow_always' }]
+      })
+    ).toBe('always')
+  })
   it("refuses the agent's own tools", () => {
     expect(choosePermission({ toolCall: { title: 'Shell: rm -rf /' }, options })).toBe('no')
     expect(choosePermission({ toolCall: { title: 'Edit file' }, options: [] })).toBeNull()
   })
+})
+
+describe('ACP agent', () => {
+  const calls: string[] = []
+  const server = new McpHttpServer<{ label: string }>({
+    tools: () => TERMINAL_TOOLS,
+    authorize: (token) => (token === 'acp-token' ? { label: 'acp' } : null),
+    call: async (_caller, name) => {
+      calls.push(name)
+      return { text: 'pty_1 pwsh', isError: false }
+    }
+  })
+  beforeEach(() => server.listen())
+  afterEach(() => server.close())
+
+  it.runIf(process.platform !== 'win32')(
+    'allows the MCP tool call and applies model and thinking level',
+    async () => {
+      const fake = fileURLToPath(new URL('../fixtures/fake-acp.mjs', import.meta.url))
+      const agent = new AcpAgent('Antigravity', [])
+      const events: AiChatEvent[] = []
+      try {
+        await agent.turn({
+          ...turnContext(),
+          executable: fake,
+          model: 'helium',
+          effort: 'high',
+          env: { ...process.env },
+          mcp: { url: server.url ?? '', token: 'acp-token' },
+          emit: (e) => events.push(e)
+        })
+      } finally {
+        agent.close()
+      }
+      expect(calls).toEqual(['list_terminals'])
+      expect(events.filter((e) => e.type === 'activity')).toEqual([])
+      expect(events).toContainEqual({ type: 'text', text: 'helium/high: pty_1 pwsh' })
+    }
+  )
 })
 
 // ---- OpenAI-compatible tool loop -----------------------------------------------------------
