@@ -162,6 +162,20 @@ const api = {
     check: () => invoke('update:check', undefined),
     install: () => invoke('update:install', undefined),
     onChanged: (listener: Listener<'update:changed'>) => subscribe('update:changed', listener)
+  },
+  ai: {
+    status: () => invoke('ai:status', undefined),
+    detect: () => invoke('ai:detect', undefined),
+    saveConnection: (input: IpcRequest<'ai:saveConnection'>) => invoke('ai:saveConnection', input),
+    deleteConnection: (id: string) => invoke('ai:deleteConnection', { id }),
+    updateSettings: (patch: IpcRequest<'ai:updateSettings'>) => invoke('ai:updateSettings', patch),
+    send: (request: IpcRequest<'ai:send'>) => invoke('ai:send', request),
+    stop: (chatId: string) => invoke('ai:stop', { chatId }),
+    endChat: (chatId: string) => invoke('ai:endChat', { chatId }),
+    toolResult: (request: IpcRequest<'ai:toolResult'>) => invoke('ai:toolResult', request),
+    onEvent: (listener: Listener<'ai:event'>) => subscribe('ai:event', listener),
+    onToolRequest: (listener: Listener<'ai:toolRequest'>) => subscribe('ai:toolRequest', listener),
+    onChanged: (listener: Listener<'ai:changed'>) => subscribe('ai:changed', listener)
   }
 } as const
 

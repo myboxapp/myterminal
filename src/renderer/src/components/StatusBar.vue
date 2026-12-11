@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { Download, Lock, LockOpen, RefreshCw } from '@lucide/vue'
+import { Bot, Download, Lock, LockOpen, RefreshCw } from '@lucide/vue'
 import { computed } from 'vue'
 import { useAppStore } from '../stores/app'
 import { useWorkspaceStore } from '../stores/workspaces'
 import { useRemoteStore } from '../stores/remote'
 import { useSecurityStore } from '../stores/security'
 import { useUpdateStore } from '../stores/updates'
+import { useAiStore } from '../stores/ai'
 import { updateLabel } from '@shared/updates'
 
 const app = useAppStore()
@@ -13,6 +14,7 @@ const store = useWorkspaceStore()
 const remote = useRemoteStore()
 const security = useSecurityStore()
 const updates = useUpdateStore()
+const ai = useAiStore()
 
 /** Progress is always shown; "up to date" and errors only after a manual check. */
 const updateText = computed(() => {
@@ -56,6 +58,17 @@ const left = computed(() => {
   <footer class="status" data-testid="status-bar">
     <span data-testid="status-left">{{ left }}</span>
     <span class="status__right">
+      <button
+        class="status__btn"
+        :class="{ 'status__btn--on': ai.panelOpen, 'status__btn--warn': ai.pendingApprovals > 0 }"
+        title="AI assistant (Ctrl+Shift+A)"
+        data-testid="ai-panel-toggle"
+        @click="ai.togglePanel()"
+      >
+        <Bot :size="12" /> AI<template v-if="ai.pendingApprovals">
+          ({{ ai.pendingApprovals }})</template
+        >
+      </button>
       <button
         class="status__btn"
         :class="{ 'status__btn--on': remote.panelOpen }"

@@ -67,7 +67,16 @@ export const IPC_CHANNELS = [
   'security:updateSettings',
   'update:status',
   'update:check',
-  'update:install'
+  'update:install',
+  'ai:status',
+  'ai:detect',
+  'ai:saveConnection',
+  'ai:deleteConnection',
+  'ai:updateSettings',
+  'ai:send',
+  'ai:stop',
+  'ai:endChat',
+  'ai:toolResult'
 ] as const
 
 /** Fire-and-forget channels (renderer sends, main validates, no reply). */
@@ -82,7 +91,10 @@ export const IPC_EVENT_CHANNELS = [
   'sftp:transfer',
   'tunnel:status',
   'security:changed',
-  'update:changed'
+  'update:changed',
+  'ai:event',
+  'ai:toolRequest',
+  'ai:changed'
 ] as const
 
 export type IpcChannelName = (typeof IPC_CHANNELS)[number]

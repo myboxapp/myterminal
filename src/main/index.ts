@@ -9,6 +9,7 @@ import { registerSecurityHandlers, startVault } from './vault/service'
 import { registerUpdateHandlers, startUpdateChecks } from './updates/service'
 import { createMainWindow } from './windows'
 import { migrateLegacyUserData } from './migrate/legacy-data'
+import { registerAiHandlers, startAi, stopAi } from './ai/service'
 
 // Tests run against a throwaway profile so they never touch a real library.
 if (process.env['SHELLCRAFT_TEST'] === '1' && process.env['SHELLCRAFT_USER_DATA']) {
@@ -47,6 +48,7 @@ if (!app.requestSingleInstanceLock()) {
     registerSshHandlers()
     registerRemoteHandlers()
     registerUpdateHandlers()
+    registerAiHandlers()
     try {
       await startVault()
     } catch (error) {
@@ -61,6 +63,7 @@ if (!app.requestSingleInstanceLock()) {
     registerSecurityHandlers(changed)
     createMainWindow()
     startUpdateChecks()
+    void startAi()
 
     app.on('activate', () => {
       if (BrowserWindow.getAllWindows().length === 0) createMainWindow()
@@ -70,6 +73,7 @@ if (!app.requestSingleInstanceLock()) {
   app.on('will-quit', () => {
     ptyManager.killAll()
     sshManager.killAll()
+    stopAi()
     closeLibrary()
   })
 

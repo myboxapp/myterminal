@@ -1164,6 +1164,43 @@ export class LibraryRepository {
     return row ? { scheme: row.scheme, data: Buffer.from(row.data) } : null
   }
 
+  // ---- app settings and standalone secrets (AI connections) ----------------------
+
+  getSetting(key: string): string | null {
+    const row = this.db.prepare('SELECT value FROM settings WHERE key = ?').get(key) as
+      { value: string } | undefined
+    return row?.value ?? null
+  }
+
+  setSetting(key: string, value: string): void {
+    this.db
+      .prepare(
+        'INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value'
+      )
+      .run(key, value)
+  }
+
+  /** A secret saved under a fixed id (not tied to a server). Main process only. */
+  getSecret(id: string): SealedSecret | null {
+    const row = this.db.prepare('SELECT scheme, data FROM secrets WHERE id = ?').get(id) as
+      { scheme: string; data: Buffer } | undefined
+    return row ? { scheme: row.scheme, data: Buffer.from(row.data) } : null
+  }
+
+  putSecret(id: string, sealed: SealedSecret): void {
+    const now = this.now()
+    this.db
+      .prepare(
+        `INSERT INTO secrets (id, scheme, data, created_at, updated_at) VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET scheme = excluded.scheme, data = excluded.data, updated_at = excluded.updated_at`
+      )
+      .run(id, sealed.scheme, sealed.data, now, now)
+  }
+
+  deleteSecret(id: string): void {
+    this.db.prepare('DELETE FROM secrets WHERE id = ?').run(id)
+  }
+
   /** Every saved secret, for re-encrypting them when the master password is set or removed. */
   allSecrets(): (SealedSecret & { id: string })[] {
     const rows = this.db.prepare('SELECT id, scheme, data FROM secrets').all() as {

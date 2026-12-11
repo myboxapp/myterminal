@@ -58,6 +58,7 @@ test('keeps the renderer locked down', async () => {
     Object.keys((window as unknown as AppWindow).api).sort()
   )
   expect(apiKeys).toEqual([
+    'ai',
     'app',
     'clipboard',
     'library',

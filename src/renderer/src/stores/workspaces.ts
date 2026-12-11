@@ -249,9 +249,13 @@ export const useWorkspaceStore = defineStore('workspaces', () => {
     void startSession({ ...tab, status: 'starting' })
   }
 
-  function newTab(paneId?: string, profileId?: string | null, initialInput?: string): void {
+  function newTab(
+    paneId?: string,
+    profileId?: string | null,
+    initialInput?: string
+  ): string | null {
     const ws = activeWorkspace.value
-    if (!ws) return
+    if (!ws) return null
     const targetId = paneId ?? ws.focusedPaneId
     const tab = makeTab(profileId ?? null)
     if (initialInput !== undefined) pendingInput.set(tab.sessionId, initialInput)
@@ -262,6 +266,7 @@ export const useWorkspaceStore = defineStore('workspaces', () => {
     }))
     ws.focusedPaneId = targetId
     void startSession(tab)
+    return tab.sessionId
   }
 
   /** Opens an SSH tab in a pane (the focused one by default). Returns its session id. */
@@ -632,6 +637,9 @@ export const useWorkspaceStore = defineStore('workspaces', () => {
     setTheme,
     zoom,
     sendToActive,
-    currentSelection
+    sendToSession,
+    currentSelection,
+    tabBySession,
+    workspaceBySession
   }
 })
