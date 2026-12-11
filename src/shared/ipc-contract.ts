@@ -26,6 +26,14 @@ import {
 } from './remote'
 import { passwordSchema, securitySettingsSchema, securityStatusSchema } from './security'
 import { updateStatusSchema } from './updates'
+import {
+  aiChatEventSchema,
+  aiConnectionInputSchema,
+  aiInspectSchema,
+  aiStatusSchema,
+  APPROVAL_MODES,
+  toolRequestSchema
+} from './ai'
 import { EXPORT_FORMATS, IMPORT_MODES, importSummarySchema } from './exchange'
 import {
   serverInputSchema,
@@ -363,7 +371,55 @@ export const ipcContract = {
   /** Checks GitHub Releases now; a found update downloads in the background. */
   'update:check': { request: z.undefined(), response: updateStatusSchema },
   /** Quits and installs a downloaded update. */
-  'update:install': { request: z.undefined(), response: z.object({ installing: z.boolean() }) }
+  'update:install': { request: z.undefined(), response: z.object({ installing: z.boolean() }) },
+  // ---- AI assistant ----
+  'ai:status': { request: z.undefined(), response: aiStatusSchema },
+  /** Looks for installed AI CLIs again. */
+  'ai:detect': { request: z.undefined(), response: aiStatusSchema },
+  'ai:saveConnection': { request: aiConnectionInputSchema, response: aiStatusSchema },
+  /** Checks a connection: installed, version, signed in, and its models and thinking levels. */
+  'ai:inspect': {
+    request: z.object({ connectionId: idSchema, refresh: z.boolean().default(false) }),
+    response: aiInspectSchema
+  },
+  'ai:deleteConnection': { request: z.object({ id: idSchema }), response: aiStatusSchema },
+  'ai:updateSettings': {
+    request: z.object({
+      defaultConnectionId: idSchema.nullable().optional(),
+      approval: z.enum(APPROVAL_MODES).optional(),
+      externalMcp: z.boolean().optional()
+    }),
+    response: aiStatusSchema
+  },
+  /** Sends a message; the answer streams back as `ai:event`. */
+  'ai:send': {
+    request: z.object({
+      chatId: sessionId,
+      connectionId: idSchema,
+      text: z.string().trim().min(1).max(100_000),
+      /** The agent's conversation id from an earlier `session` event, to continue it. */
+      resume: z.string().max(200).nullable()
+    }),
+    response: z.object({ started: z.boolean() })
+  },
+  'ai:stop': {
+    request: z.object({ chatId: sessionId }),
+    response: z.object({ stopped: z.boolean() })
+  },
+  /** Forgets a chat (New chat): stops it and closes any agent process kept for it. */
+  'ai:endChat': {
+    request: z.object({ chatId: sessionId }),
+    response: z.object({ ended: z.boolean() })
+  },
+  /** The renderer's answer to an `ai:toolRequest`. */
+  'ai:toolResult': {
+    request: z.object({
+      requestId: z.string().max(64),
+      text: z.string().max(2_000_000),
+      isError: z.boolean()
+    }),
+    response: z.object({ accepted: z.boolean() })
+  }
 } as const satisfies Record<IpcChannelName, { request: z.ZodType; response: z.ZodType }>
 
 export const ipcSendContract = {
@@ -385,7 +441,11 @@ export const ipcEventContract = {
   'sftp:transfer': transferSchema,
   'tunnel:status': tunnelStatusSchema,
   'security:changed': securityStatusSchema,
-  'update:changed': updateStatusSchema
+  'update:changed': updateStatusSchema,
+  'ai:event': z.object({ chatId: sessionId, event: aiChatEventSchema }),
+  /** A model wants to use a terminal tool; the renderer runs it (after approval) and answers. */
+  'ai:toolRequest': toolRequestSchema,
+  'ai:changed': aiStatusSchema
 } as const satisfies Record<IpcEventChannelName, z.ZodType>
 
 export type IpcContract = typeof ipcContract

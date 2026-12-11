@@ -53,6 +53,18 @@ Press **Ctrl+Shift+U** (or **Files & tunnels** in the status bar) to open the si
 - **Files (SFTP):** browse the server starting in your home folder, type a path, or right-click a folder and choose **cd here in the terminal**. Upload files or whole folders with the buttons or by dropping them from your file manager onto the list or onto a folder. Download files and folders (double-click a file, or select several), create folders, rename (F2), change permissions, copy a path, and delete (Del). Transfers show progress and can be cancelled; a cancelled transfer removes its partial file, and downloads never overwrite a local file (they get a ` (1)` suffix).
 - **Tunnels:** local (`-L`), remote (`-R`) and dynamic SOCKS5 (`-D`) forwards. Fill in the form or paste an ssh option such as `-L 5433:db.internal:5432`. Forwards are saved with the server and can start whenever it connects; quick-connect sessions get temporary forwards. Each forward shows its state, the port it bound and how many connections are open. Binding to anything but localhost shows a warning.
 
+## AI assistant
+
+Press **Ctrl+Shift+A** (or **AI** in the status bar) for a chat sidebar that can read your terminals and run commands in them, local and SSH alike.
+
+- **Use the AI CLI you already have.** ShellCraft finds and drives the CLI you are signed in to: **Claude Code** (`claude -p`), **Codex** (`codex app-server`, the interface the Codex IDE extensions use), **Antigravity** (`agy acp`) or **Gemini CLI** (`gemini --acp`). They are found on your PATH and in the usual install folders (`~/.local/bin`, npm's global folder, `%APPDATA%\npm`, Bun, Volta, Scoop); set a path in AI settings if yours lives elsewhere.
+- **Models and thinking levels:** when you pick a connection, ShellCraft asks the CLI for its version, whether it is signed in, and the models and thinking levels it offers (Codex and Gemini/Antigravity list them; Claude Code offers its model aliases and `--effort` levels; endpoints list `/models`). Choose them right in the panel. If the CLI is not signed in, **Sign in** opens a terminal running its login command; the refresh button checks again.
+- **Or a model endpoint:** any OpenAI-compatible URL, such as **Ollama** (`http://127.0.0.1:11434/v1`, set up by default), LM Studio, OpenAI, OpenRouter or DeepSeek. API keys are sealed like SSH passwords: with your master password, or with the system keyring.
+- **Terminal tools:** the model gets `list_terminals`, `read_terminal`, `run_command`, `send_input` (text and keys like Ctrl+C) and `open_terminal`, served to the CLIs by a local MCP server on 127.0.0.1 with a per-chat token. The CLIs' own shell and file tools are off (Codex gets them as dynamic tools, with its own shell turned off and a read-only sandbox), so everything the model does happens in a terminal you can see.
+- **Permissions:** **Ask first** (default; reading is free, each command shows Run / Always allow / Deny), **Run without asking**, or **Read only**.
+- **Answers:** code blocks have Copy and "put in the active terminal" (pasted, not run). **New chat** starts over; otherwise each message continues the CLI's own session.
+- **External AI clients (MCP):** optionally let Claude Code, Codex or any MCP client running elsewhere on this computer use your ShellCraft terminals. AI settings shows the endpoint (`http://127.0.0.1:47821/mcp`) and a ready-made config with its token. The same permission setting applies.
+
 ## Master password
 
 Click **Not protected** in the status bar (or the hint at the top of the library) to set a master password. ShellCraft then encrypts the whole library file, and asks for the password when it starts.
@@ -95,6 +107,7 @@ The portable exe, development builds and Linux don't update themselves. Set `SHE
 | Ctrl+Shift+R                | Connect to a server (SSH quick connect)                                |
 | Ctrl+Shift+U                | Files and tunnels panel for the SSH tab                                |
 | Ctrl+Shift+K                | Lock the library (with a master password set)                          |
+| Ctrl+Shift+A                | AI assistant                                                           |
 
 Plain Ctrl+letter keys always go to the shell. Right-click copies the selection or pastes. Ctrl+click opens a link. Drag tabs to reorder them or move them to another pane, and drag workspaces to reorder them. Double-click a workspace to rename it.
 

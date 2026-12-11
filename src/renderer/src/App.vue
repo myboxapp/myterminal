@@ -16,6 +16,9 @@ import { useSecurityStore } from './stores/security'
 import { useUpdateStore } from './stores/updates'
 import LockScreen from './components/security/LockScreen.vue'
 import SecurityDialog from './components/security/SecurityDialog.vue'
+import AiPanel from './components/ai/AiPanel.vue'
+import AiSettingsDialog from './components/ai/AiSettingsDialog.vue'
+import { useAiStore } from './stores/ai'
 
 const app = useAppStore()
 const store = useWorkspaceStore()
@@ -24,6 +27,7 @@ const ssh = useSshStore()
 const remote = useRemoteStore()
 const security = useSecurityStore()
 const updates = useUpdateStore()
+const ai = useAiStore()
 const locked = computed(() => security.status?.state === 'locked')
 
 const dialogOpen = computed(
@@ -40,7 +44,8 @@ const dialogOpen = computed(
     ssh.quickConnectOpen ||
     !!ssh.configPreview ||
     !!ssh.runRequest ||
-    security.dialogOpen
+    security.dialogOpen ||
+    ai.settingsOpen
 )
 // Give the keyboard back to the terminal when the last dialog closes.
 watch(dialogOpen, (open) => {
@@ -53,7 +58,8 @@ function run(action: ShortcutAction): void {
   const sessionId = store.activeTab?.sessionId
   switch (action.type) {
     case 'newTab':
-      return store.newTab()
+      store.newTab()
+      return
     case 'closeTab':
       if (store.activeTab) store.closeTab(store.activeTab.id)
       return
@@ -105,6 +111,8 @@ function run(action: ShortcutAction): void {
       if (security.status?.state === 'unlocked') void security.lock()
       else security.dialogOpen = true
       return
+    case 'toggleAi':
+      return ai.togglePanel()
   }
 }
 
@@ -132,6 +140,7 @@ onMounted(async () => {
   if (!locked.value) await library.init()
   await ssh.init()
   remote.init()
+  void ai.init()
   if (app.info?.testMode) {
     ;(window as unknown as { __shellcraft: unknown }).__shellcraft = {
       activeBufferText: () =>
@@ -148,6 +157,7 @@ watch(
     if (next === 'locked') {
       showHelp.value = false
       security.dialogOpen = false
+      ai.settingsOpen = false
       library.clear()
       ssh.closeDialogs()
     } else if (prev === 'locked') {
@@ -156,6 +166,7 @@ watch(
       if (sessionId) requestAnimationFrame(() => store.registry.focus(sessionId))
     }
     void ssh.init() // whether passwords can be saved depends on the lock
+    void ai.refresh()
   }
 )
 
@@ -165,7 +176,10 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown, true))
 <template>
   <div
     class="shell"
-    :class="{ 'shell--no-sidebar': !app.sidebarVisible, 'shell--panel': remote.panelOpen }"
+    :class="{
+      'shell--no-sidebar': !app.sidebarVisible,
+      'shell--panel': remote.panelOpen || ai.panelOpen
+    }"
   >
     <WorkspaceSidebar v-if="app.sidebarVisible" class="shell__sidebar" />
     <main class="shell__main">
@@ -183,11 +197,13 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown, true))
         />
       </div>
     </main>
-    <RemotePanel v-if="remote.panelOpen" class="shell__panel" />
+    <AiPanel v-if="ai.panelOpen" class="shell__panel" />
+    <RemotePanel v-else-if="remote.panelOpen" class="shell__panel" />
     <StatusBar class="shell__status" @help="showHelp = true" />
     <ShortcutHelp v-if="showHelp" @close="showHelp = false" />
     <LibraryDialogs />
     <SecurityDialog v-if="security.dialogOpen && !locked" />
+    <AiSettingsDialog v-if="ai.settingsOpen && !locked" />
     <LockScreen v-if="locked" />
   </div>
 </template>
