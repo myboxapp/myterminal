@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process'
 import { accessSync, constants, statSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { delimiter, isAbsolute, join } from 'node:path'
+import { delimiter, join, posix, win32 } from 'node:path'
 
 /**
  * Finding AI CLIs. Apps started from a desktop launcher often get a shorter PATH
@@ -107,6 +107,7 @@ export function findOnPath(
   exists: (path: string) => boolean = isFile
 ): string | null {
   if (!command) return null
+  const paths = platform === 'win32' ? win32 : posix
   const exts =
     platform === 'win32'
       ? (process.env['PATHEXT'] ?? '.COM;.EXE;.BAT;.CMD')
@@ -118,12 +119,12 @@ export function findOnPath(
       ? [base]
       : exts.map((ext) => base + ext.toLowerCase())
 
-  if (isAbsolute(command) || command.includes('/') || command.includes('\\')) {
+  if (paths.isAbsolute(command) || command.includes('/') || command.includes('\\')) {
     return candidates(command).find(exists) ?? null
   }
   for (const dir of path.split(platform === 'win32' ? ';' : ':')) {
     if (!dir) continue
-    for (const candidate of candidates(join(dir, command))) {
+    for (const candidate of candidates(paths.join(dir, command))) {
       if (exists(candidate)) return candidate
     }
   }
