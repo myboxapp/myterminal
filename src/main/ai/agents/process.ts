@@ -128,3 +128,44 @@ export function stderrSummary(stderr: string): string {
     .filter(Boolean)
   return lines.slice(-3).join(' ').slice(0, 600)
 }
+
+/** Runs a short CLI command (version, help, auth status) and collects its output. */
+export function capture(
+  executable: string,
+  args: string[],
+  options: { cwd: string; env: NodeJS.ProcessEnv; timeoutMs?: number }
+): Promise<{ code: number | null; stdout: string; stderr: string }> {
+  return new Promise((resolve, reject) => {
+    let child: ChildProcessWithoutNullStreams
+    try {
+      child = spawnCli(executable, args, options)
+    } catch (error) {
+      reject(error instanceof Error ? error : new Error(String(error)))
+      return
+    }
+    let stdout = ''
+    let stderr = ''
+    child.stdout.setEncoding('utf8')
+    child.stderr.setEncoding('utf8')
+    child.stdout.on('data', (chunk: string) => {
+      stdout = (stdout + chunk).slice(-200_000)
+    })
+    child.stderr.on('data', (chunk: string) => {
+      stderr = (stderr + chunk).slice(-20_000)
+    })
+    child.stdin.on('error', () => {})
+    child.stdin.end()
+    const timer = setTimeout(() => {
+      killTree(child)
+      reject(new Error(`"${args.join(' ')}" did not finish in time`))
+    }, options.timeoutMs ?? 15_000)
+    child.once('error', (error) => {
+      clearTimeout(timer)
+      reject(error)
+    })
+    child.once('close', (code) => {
+      clearTimeout(timer)
+      resolve({ code, stdout, stderr })
+    })
+  })
+}

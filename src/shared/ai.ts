@@ -19,7 +19,7 @@ export const CLI_AGENTS: Record<
   'claude-code': {
     label: 'Claude Code',
     command: 'claude',
-    login: 'claude',
+    login: 'claude auth login',
     install: 'npm install -g @anthropic-ai/claude-code'
   },
   codex: {
@@ -79,6 +79,8 @@ export const aiConnectionSchema = z.object({
   executable: z.string().max(4_096),
   /** Empty means the CLI's own default. */
   model: z.string().max(200),
+  /** Thinking / reasoning level; empty means the model's default. */
+  effort: z.string().max(40).default(''),
   /** OpenAI-compatible only. */
   baseUrl: z.string().max(2_048),
   hasApiKey: z.boolean()
@@ -91,6 +93,7 @@ export const aiConnectionInputSchema = z.object({
   kind: z.enum(AGENT_KINDS),
   executable: z.string().trim().max(4_096).default(''),
   model: z.string().trim().max(200).default(''),
+  effort: z.string().trim().max(40).default(''),
   baseUrl: z.union([z.literal(''), httpUrl]).default(''),
   /** undefined keeps the saved key, null removes it. */
   apiKey: z.string().max(4_096).nullable().optional()
@@ -111,6 +114,34 @@ export const detectedCliSchema = z.object({
   path: z.string().nullable()
 })
 export type DetectedCli = z.infer<typeof detectedCliSchema>
+
+export const aiModelSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  description: z.string().optional(),
+  isDefault: z.boolean(),
+  /** Thinking levels this model accepts (empty: none to choose). */
+  efforts: z.array(z.string()),
+  defaultEffort: z.string().optional()
+})
+export type AiModel = z.infer<typeof aiModelSchema>
+
+/** What ShellCraft found out about a connection: is it installed, signed in, which models. */
+export const aiInspectSchema = z.object({
+  connectionId: z.string(),
+  path: z.string().nullable(),
+  version: z.string().nullable(),
+  /** null: unknown (the CLI has no way to ask without sending a prompt). */
+  signedIn: z.boolean().nullable(),
+  account: z.string().nullable(),
+  models: z.array(aiModelSchema),
+  /** Something went wrong; shown as is. */
+  error: z.string().nullable(),
+  /** Command that signs in, to run in a terminal. */
+  loginCommand: z.string().nullable(),
+  checkedAt: z.number()
+})
+export type AiInspect = z.infer<typeof aiInspectSchema>
 
 export const aiStatusSchema = z.object({
   settings: aiSettingsSchema,

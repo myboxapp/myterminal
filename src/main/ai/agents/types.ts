@@ -5,6 +5,8 @@ export interface TurnContext {
   /** Full path of the CLI (CLI agents). */
   executable: string
   model: string
+  /** Thinking level; empty for the default. */
+  effort: string
   cwd: string
   /** The user's message. */
   text: string

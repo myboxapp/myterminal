@@ -1,9 +1,82 @@
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { AI_SYSTEM_PROMPT } from '@shared/ai'
-import { runCli, stderrSummary } from './process'
+import { capture, runCli, stderrSummary } from './process'
 import { isShellCraftTool, MCP_SERVER_NAME, type Agent, type TurnContext } from './types'
+
+export interface ClaudeFeatures {
+  version: string | null
+  flags: Set<string>
+  efforts: string[]
+  aliases: string[]
+}
+
+const featureCache = new Map<string, Promise<ClaudeFeatures>>()
+
+/** Reads `claude --help` once per executable: which flags this version has. Exported for tests. */
+export function parseClaudeHelp(help: string): Omit<ClaudeFeatures, 'version'> {
+  const flags = new Set(help.match(/--[a-z][a-z-]+/g) ?? [])
+  const effortLine = /--effort[^\n]*\n?[^\n]*\(([a-z, ]+)\)/.exec(help)
+  const efforts = effortLine?.[1]
+    ? effortLine[1]
+        .split(',')
+        .map((e) => e.trim())
+        .filter(Boolean)
+    : flags.has('--effort')
+      ? ['low', 'medium', 'high', 'xhigh', 'max']
+      : []
+  // "Use an alias for the latest model (e.g. 'fable', 'opus', or 'sonnet')"
+  const modelHelp = /--model <model>([\s\S]{0,400}?)(?:\n {2}-)/.exec(help)?.[1] ?? ''
+  const quoted = [...modelHelp.matchAll(/'([a-z][a-z0-9.-]*)'/g)].map((m) => m[1] ?? '')
+  const aliases = [...new Set([...quoted, 'opus', 'sonnet', 'haiku'])].filter(Boolean)
+  return { flags, efforts, aliases }
+}
+
+export function claudeFeatures(
+  executable: string,
+  env: NodeJS.ProcessEnv
+): Promise<ClaudeFeatures> {
+  let cached = featureCache.get(executable)
+  if (!cached) {
+    cached = (async () => {
+      const [help, version] = await Promise.all([
+        capture(executable, ['--help'], { cwd: homedir(), env }),
+        capture(executable, ['--version'], { cwd: homedir(), env }).catch(() => null)
+      ])
+      return {
+        ...parseClaudeHelp(help.stdout + help.stderr),
+        version: version?.stdout.trim().split(/\s/)[0] || null
+      }
+    })()
+    cached.catch(() => featureCache.delete(executable))
+    featureCache.set(executable, cached)
+  }
+  return cached
+}
+
+/** `claude -p` arguments for one message, using only flags this version has. Exported for tests. */
+export function claudeArgs(
+  features: Pick<ClaudeFeatures, 'flags'>,
+  files: { mcp: string; prompt: string },
+  ctx: Pick<TurnContext, 'resume' | 'model' | 'effort'>
+): string[] {
+  const has = (flag: string): boolean => features.flags.has(flag)
+  const args = ['-p', '--output-format', 'stream-json', '--verbose']
+  if (has('--include-partial-messages')) args.push('--include-partial-messages')
+  args.push('--mcp-config', files.mcp)
+  if (has('--strict-mcp-config')) args.push('--strict-mcp-config')
+  // No built-in tools: everything happens in ShellCraft terminals.
+  if (has('--tools')) args.push('--tools', '')
+  else args.push('--disallowedTools', 'Bash', 'Edit', 'Write', 'NotebookEdit', 'WebFetch')
+  args.push('--allowedTools', `mcp__${MCP_SERVER_NAME}`)
+  if (has('--append-system-prompt-file')) args.push('--append-system-prompt-file', files.prompt)
+  else args.push('--append-system-prompt', AI_SYSTEM_PROMPT.replace(/\s*\n\s*/g, ' '))
+  if (ctx.resume) args.push('--resume', ctx.resume)
+  if (ctx.model) args.push('--model', ctx.model)
+  if (ctx.effort && has('--effort')) args.push('--effort', ctx.effort)
+  return args
+}
 
 /**
  * Claude Code in print mode (`claude -p`), one process per message, continued
@@ -12,6 +85,7 @@ import { isShellCraftTool, MCP_SERVER_NAME, type Agent, type TurnContext } from 
  */
 export class ClaudeCodeAgent implements Agent {
   async turn(ctx: TurnContext): Promise<void> {
+    const features = await claudeFeatures(ctx.executable, ctx.env)
     const dir = await mkdtemp(join(tmpdir(), 'shellcraft-claude-'))
     try {
       const mcpFile = join(dir, 'mcp.json')
@@ -27,24 +101,7 @@ export class ClaudeCodeAgent implements Agent {
       }
       await writeFile(mcpFile, JSON.stringify(mcpConfig), { mode: 0o600 })
       await writeFile(promptFile, AI_SYSTEM_PROMPT, { mode: 0o600 })
-      const args = [
-        '-p',
-        '--output-format',
-        'stream-json',
-        '--verbose',
-        '--include-partial-messages',
-        '--mcp-config',
-        mcpFile,
-        '--strict-mcp-config',
-        '--tools',
-        '',
-        '--allowedTools',
-        `mcp__${MCP_SERVER_NAME}`,
-        '--append-system-prompt-file',
-        promptFile,
-        ...(ctx.resume ? ['--resume', ctx.resume] : []),
-        ...(ctx.model ? ['--model', ctx.model] : [])
-      ]
+      const args = claudeArgs(features, { mcp: mcpFile, prompt: promptFile }, ctx)
 
       const parser = new ClaudeStreamParser(ctx.emit)
       const result = await runCli({
@@ -60,8 +117,10 @@ export class ClaudeCodeAgent implements Agent {
       if (parser.error) throw new Error(parser.error)
       if (!parser.finished) {
         throw new Error(
-          stderrSummary(result.stderr) ||
-            `Claude Code stopped without an answer (exit code ${result.code ?? 'none'}).`
+          claudeError(
+            stderrSummary(result.stderr) ||
+              `Claude Code stopped without an answer (exit code ${result.code ?? 'none'}).`
+          )
         )
       }
     } finally {
@@ -110,6 +169,8 @@ export class ClaudeStreamParser {
         return
       }
       case 'assistant': {
+        // An API error arrives as an assistant message too; the result event reports it.
+        if (event['error']) return
         const message = event['message'] as { content?: ContentBlock[] } | undefined
         for (const block of message?.content ?? []) {
           if (block.type === 'text' && block.text && !this.streamedText) {
@@ -142,9 +203,15 @@ export class ClaudeStreamParser {
   }
 }
 
-function claudeError(detail: string): string {
+export function claudeError(detail: string): string {
   if (/log ?in|auth|api key|unauthori[sz]ed|401/i.test(detail)) {
-    return `Claude Code is not signed in. Run "claude" in a terminal and sign in, then try again. (${detail.slice(0, 200)})`
+    return `Claude Code is not signed in. Run "claude auth login" in a terminal (or "claude" and /login), then try again. (${detail.slice(0, 200)})`
+  }
+  if (/unknown option|unexpected argument/i.test(detail)) {
+    return `This Claude Code version is too old for ShellCraft. Update it ("claude update"), then try again. (${detail.slice(0, 200)})`
+  }
+  if (/git-bash|bash\.exe/i.test(detail)) {
+    return `Claude Code needs Git for Windows (git-bash). Install Git, or set CLAUDE_CODE_GIT_BASH_PATH. (${detail.slice(0, 200)})`
   }
   return `Claude Code: ${detail.slice(0, 600)}`
 }

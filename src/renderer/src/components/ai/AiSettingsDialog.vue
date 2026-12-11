@@ -22,6 +22,7 @@ interface Form {
   kind: AgentKind
   executable: string
   model: string
+  effort: string
   baseUrl: string
   apiKey: string
   hasApiKey: boolean
@@ -98,6 +99,7 @@ function edit(c?: AiConnection): void {
         kind: 'openai',
         executable: '',
         model: OPENAI_PRESETS[0]?.model ?? '',
+        effort: '',
         baseUrl: OPENAI_PRESETS[0]?.baseUrl ?? '',
         apiKey: '',
         hasApiKey: false,
@@ -123,6 +125,7 @@ async function save(): Promise<void> {
     kind: f.kind,
     executable: f.executable,
     model: f.model,
+    effort: f.effort,
     baseUrl: f.kind === 'openai' ? f.baseUrl.trim() : '',
     ...(f.apiKey.trim() ? { apiKey: f.apiKey.trim() } : f.clearKey ? { apiKey: null } : {})
   })

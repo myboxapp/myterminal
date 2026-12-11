@@ -133,3 +133,28 @@ test('external MCP clients can read terminals with the token only', async () => 
   await page.getByTestId('ai-settings').click()
   await expect(page.getByTestId('ai-settings-dialog')).toContainText('claude mcp add')
 })
+
+test('lists models and thinking levels and uses the chosen ones', async () => {
+  await page.getByTestId('ai-panel-toggle').click()
+  const panel = page.getByTestId('ai-panel')
+  await expect(page.getByTestId('ai-state')).toHaveText('v9.9.9 · fake@example.com')
+  const model = page.getByTestId('ai-model')
+  await expect(model.locator('option')).toHaveText([
+    'Default model',
+    'Opus (latest)',
+    'Sonnet (latest)',
+    'Haiku (latest)'
+  ])
+  await model.selectOption('opus')
+  const effort = page.getByTestId('ai-effort')
+  await expect(effort.locator('option')).toHaveText(['Default thinking', 'Low', 'Medium', 'High'])
+  await effort.selectOption('high')
+  await expect(effort).toHaveValue('high')
+
+  await page.evaluate(() =>
+    (window as unknown as AppWindow).api.ai.updateSettings({ approval: 'readOnly' })
+  )
+  await page.getByTestId('ai-input').fill('say hi')
+  await page.getByTestId('ai-input').press('Enter')
+  await expect(panel).toContainText('[model=opus effort=high]')
+})

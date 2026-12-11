@@ -1,4 +1,4 @@
-import { AI_SYSTEM_PROMPT, TERMINAL_TOOLS } from '@shared/ai'
+import { AI_SYSTEM_PROMPT, TERMINAL_TOOLS, type AiModel } from '@shared/ai'
 import type { Agent, TurnContext } from './types'
 
 /**
@@ -80,6 +80,7 @@ export class OpenAiAgent implements Agent {
       body: JSON.stringify({
         model: ctx.model,
         stream: true,
+        ...(ctx.effort ? { reasoning_effort: ctx.effort } : {}),
         messages: this.messages,
         tools: TERMINAL_TOOLS.map((tool) => ({
           type: 'function',
@@ -158,6 +159,35 @@ export class OpenAiAgent implements Agent {
   }
 
   close(): void {}
+}
+
+/** Thinking levels OpenAI-compatible servers accept as `reasoning_effort`. */
+export const OPENAI_EFFORTS = ['low', 'medium', 'high']
+
+/** Lists models from `GET {baseUrl}/models` (OpenAI, Ollama, LM Studio, OpenRouter...). */
+export async function openAiModels(
+  baseUrl: string,
+  apiKey: string | null,
+  fetchImpl: typeof fetch = fetch
+): Promise<AiModel[]> {
+  const headers: Record<string, string> = {}
+  if (apiKey) headers['Authorization'] = `Bearer ${apiKey}`
+  const response = await fetchImpl(baseUrl.replace(/\/+$/, '') + '/models', {
+    headers,
+    signal: AbortSignal.timeout(15_000)
+  })
+  const body = await response.text()
+  if (!response.ok) throw new Error(httpError(response.status, body))
+  let parsed: { data?: { id?: string; name?: string }[] }
+  try {
+    parsed = JSON.parse(body) as typeof parsed
+  } catch {
+    throw new Error('The endpoint did not return a model list.')
+  }
+  return (parsed.data ?? [])
+    .filter((m): m is { id: string; name?: string } => typeof m.id === 'string')
+    .map((m) => ({ id: m.id, name: m.name || m.id, isDefault: false, efforts: OPENAI_EFFORTS }))
+    .sort((a, b) => a.id.localeCompare(b.id))
 }
 
 function httpError(status: number, body: string): string {

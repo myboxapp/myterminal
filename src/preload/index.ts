@@ -168,6 +168,8 @@ const api = {
     detect: () => invoke('ai:detect', undefined),
     saveConnection: (input: IpcRequest<'ai:saveConnection'>) => invoke('ai:saveConnection', input),
     deleteConnection: (id: string) => invoke('ai:deleteConnection', { id }),
+    inspect: (connectionId: string, refresh = false) =>
+      invoke('ai:inspect', { connectionId, refresh }),
     updateSettings: (patch: IpcRequest<'ai:updateSettings'>) => invoke('ai:updateSettings', patch),
     send: (request: IpcRequest<'ai:send'>) => invoke('ai:send', request),
     stop: (chatId: string) => invoke('ai:stop', { chatId }),

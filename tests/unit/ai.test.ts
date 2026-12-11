@@ -1,17 +1,40 @@
 import { request } from 'node:http'
+import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { TERMINAL_TOOLS, toolArgSchemas, type AiChatEvent } from '@shared/ai'
+import type { TurnContext } from '../../src/main/ai/agents/types'
 import { openDatabase } from '../../src/main/db/connection'
 import { LibraryRepository } from '../../src/main/library/repository'
 import { McpHttpServer } from '../../src/main/ai/mcp-server'
 import { findOnPath } from '../../src/main/ai/detect'
 import { AiSettingsStore, defaultSettings } from '../../src/main/ai/settings'
-import { ClaudeStreamParser } from '../../src/main/ai/agents/claude-code'
-import { CodexEventParser, codexArgs } from '../../src/main/ai/agents/codex'
-import { choosePermission } from '../../src/main/ai/agents/acp'
-import { OpenAiAgent } from '../../src/main/ai/agents/openai'
+import {
+  ClaudeStreamParser,
+  claudeArgs,
+  parseClaudeHelp
+} from '../../src/main/ai/agents/claude-code'
+import { CodexAgent, parseCodexModels } from '../../src/main/ai/agents/codex'
+import { acpModels, choosePermission } from '../../src/main/ai/agents/acp'
+import { OpenAiAgent, openAiModels } from '../../src/main/ai/agents/openai'
+import { claudeModels, inspectConnection } from '../../src/main/ai/inspect'
 import { bufferLines, clip, keySequence } from '../../src/renderer/src/lib/ai-text'
 import { parseInline, parseMarkdown } from '../../src/renderer/src/lib/markdown-lite'
+
+function turnContext(): TurnContext {
+  return {
+    executable: '',
+    model: '',
+    effort: '',
+    cwd: process.cwd(),
+    text: 'hi',
+    resume: null,
+    mcp: { url: '', token: '' },
+    env: {},
+    signal: new AbortController().signal,
+    emit: () => {},
+    callTool: async () => ({ text: '', isError: false })
+  }
+}
 
 // ---- MCP server ---------------------------------------------------------------------
 
@@ -261,50 +284,193 @@ describe('Claude Code stream parser', () => {
   })
 })
 
-describe('Codex', () => {
-  it('passes the MCP endpoint without the token on the command line', () => {
-    const args = codexArgs({
-      mcp: { url: 'http://127.0.0.1:5000/mcp', token: 'tok' },
-      model: '',
-      resume: 'th_1',
-      cwd: '/home/u'
+const CLAUDE_HELP = `Usage: claude [options] [command] [prompt]
+Options:
+  --effort <level>                      Effort level for the current session
+                                        (low, medium, high, xhigh, max)
+  --include-partial-messages            Include partial message chunks
+  --model <model>                       Model for the current session. Use an
+                                        alias for the latest model (e.g.
+                                        'fable', 'opus', or 'sonnet') or a
+                                        model's full name.
+  --strict-mcp-config                   Only use MCP servers from --mcp-config
+  --tools <tools...>                    Built-in tools
+`
+
+describe('Claude Code options', () => {
+  it('reads flags, thinking levels and model aliases from --help', () => {
+    const features = parseClaudeHelp(CLAUDE_HELP)
+    expect(features.efforts).toEqual(['low', 'medium', 'high', 'xhigh', 'max'])
+    expect(features.aliases).toEqual(['fable', 'opus', 'sonnet', 'haiku'])
+    expect(features.flags.has('--tools')).toBe(true)
+    expect(claudeModels(features.aliases, features.efforts)[0]).toMatchObject({
+      id: 'fable',
+      efforts: features.efforts
     })
-    expect(args).toContain('mcp_servers.shellcraft.url="http://127.0.0.1:5000/mcp"')
-    expect(args.join(' ')).not.toContain('tok"')
-    expect(args.slice(-3)).toEqual(['resume', 'th_1', '-'])
   })
 
-  it('parses exec --json events', () => {
-    const events: AiChatEvent[] = []
-    const parser = new CodexEventParser((e) => events.push(e))
-    const lines = [
-      { type: 'thread.started', thread_id: 'th_1' },
-      { type: 'item.started', item: { id: 'i1', type: 'command_execution', command: 'ls' } },
+  it('only passes flags this version has', () => {
+    const files = { mcp: '/t/mcp.json', prompt: '/t/prompt.md' }
+    const ctx = { resume: null, model: 'opus', effort: 'high' }
+    const modern = claudeArgs(parseClaudeHelp(CLAUDE_HELP), files, ctx)
+    expect(modern).toEqual(expect.arrayContaining(['--tools', '', '--effort', 'high']))
+    expect(modern).toEqual(expect.arrayContaining(['--model', 'opus']))
+    const old = claudeArgs({ flags: new Set(['--model']) }, files, ctx)
+    expect(old).not.toContain('--effort')
+    expect(old).not.toContain('--tools')
+    expect(old).toContain('--disallowedTools')
+    expect(old).toContain('--append-system-prompt')
+  })
+})
+
+describe('Codex', () => {
+  it('lists visible models with their thinking levels', () => {
+    const models = parseCodexModels([
       {
-        type: 'item.completed',
-        item: { id: 'i1', type: 'command_execution', command: 'ls', exit_code: 0 }
+        model: 'gpt-5',
+        displayName: 'GPT-5',
+        isDefault: true,
+        defaultReasoningEffort: 'medium',
+        supportedReasoningEfforts: [{ reasoningEffort: 'low' }, { reasoningEffort: 'high' }]
       },
-      {
-        type: 'item.completed',
-        item: { id: 'i2', type: 'mcp_tool_call', server: 'shellcraft', tool: 'run_command' }
-      },
-      { type: 'item.completed', item: { id: 'i3', type: 'agent_message', text: 'Done.' } },
-      { type: 'turn.completed', usage: {} }
-    ]
-    for (const line of lines) parser.line(JSON.stringify(line))
-    expect(events).toEqual([
-      { type: 'session', sessionId: 'th_1' },
-      { type: 'activity', id: 'i1', title: '$ ls', status: 'running' },
-      { type: 'activity', id: 'i1', title: '$ ls', status: 'done' },
-      { type: 'text', text: 'Done.' }
+      { model: 'hidden', hidden: true }
     ])
-    expect(parser.finished).toBe(true)
+    expect(models).toEqual([
+      {
+        id: 'gpt-5',
+        name: 'GPT-5',
+        isDefault: true,
+        efforts: ['low', 'high'],
+        defaultEffort: 'medium'
+      }
+    ])
   })
 
-  it('reports a failed turn', () => {
-    const parser = new CodexEventParser(() => {})
-    parser.line(JSON.stringify({ type: 'turn.failed', error: { message: 'boom' } }))
-    expect(parser.error).toBe('boom')
+  const fake = fileURLToPath(new URL('../fixtures/fake-codex.mjs', import.meta.url))
+  const unix = process.platform !== 'win32'
+
+  it.runIf(unix)('runs a turn through app-server with dynamic tools', async () => {
+    const agent = new CodexAgent()
+    const events: AiChatEvent[] = []
+    const calls: string[] = []
+    try {
+      await agent.turn({
+        ...turnContext(),
+        executable: fake,
+        model: 'gpt-x',
+        effort: 'high',
+        env: { ...process.env },
+        emit: (e) => events.push(e),
+        callTool: async (name) => {
+          calls.push(name)
+          return { text: 'pty_1 bash', isError: false }
+        }
+      })
+    } finally {
+      agent.close()
+    }
+    expect(calls).toEqual(['list_terminals'])
+    expect(events).toEqual([
+      { type: 'session', sessionId: 'thread_1' },
+      { type: 'text', text: 'effort=high model=gpt-x tool=pty_1 bash' }
+    ])
+  })
+
+  it.runIf(unix)('explains a missing sign-in', async () => {
+    const agent = new CodexAgent()
+    await expect(
+      agent.turn({
+        ...turnContext(),
+        executable: fake,
+        env: { ...process.env, FAKE_CODEX_SIGNED_IN: '0' }
+      })
+    ).rejects.toThrow(/codex login/)
+    agent.close()
+  })
+
+  it.runIf(unix)('inspects models, thinking levels and the account', async () => {
+    const result = await inspectConnection({
+      connection: {
+        id: 'cli-codex',
+        name: 'Codex',
+        kind: 'codex',
+        executable: fake,
+        model: '',
+        effort: '',
+        baseUrl: '',
+        hasApiKey: false
+      },
+      executable: fake,
+      apiKey: null,
+      env: { ...process.env }
+    })
+    expect(result.error).toBeNull()
+    expect(result.signedIn).toBe(true)
+    expect(result.account).toBe('dev@example.com (plus)')
+    expect(result.models.map((m) => m.id)).toEqual(['gpt-x'])
+    expect(result.models[0]?.efforts).toEqual(['low', 'medium', 'high'])
+  })
+
+  it('reports a CLI that is not installed', async () => {
+    const result = await inspectConnection({
+      connection: {
+        id: 'cli-codex',
+        name: 'Codex',
+        kind: 'codex',
+        executable: '',
+        model: '',
+        effort: '',
+        baseUrl: '',
+        hasApiKey: false
+      },
+      executable: null,
+      apiKey: null,
+      env: {}
+    })
+    expect(result.error).toMatch(/not found/)
+    expect(result.loginCommand).toBe('codex login')
+  })
+})
+
+describe('ACP models', () => {
+  it('reads model and thinking options', () => {
+    const models = acpModels({
+      configOptions: [
+        {
+          id: 'model',
+          category: 'model',
+          type: 'select',
+          currentValue: 'pro',
+          options: [
+            { value: 'pro', name: 'Pro' },
+            { group: 'more', options: [{ value: 'flash', name: 'Flash' }] }
+          ]
+        },
+        {
+          id: 'thinking',
+          category: 'thought_level',
+          type: 'select',
+          currentValue: 'high',
+          options: [{ value: 'low' }, { value: 'high' }]
+        }
+      ]
+    })
+    expect(models.map((m) => [m.id, m.isDefault])).toEqual([
+      ['pro', true],
+      ['flash', false]
+    ])
+    expect(models[0]?.efforts).toEqual(['low', 'high'])
+    expect(models[0]?.defaultEffort).toBe('high')
+  })
+
+  it('falls back to the older models field', () => {
+    const models = acpModels({
+      models: { availableModels: [{ modelId: 'a' }, { modelId: 'b' }], currentModelId: 'b' }
+    })
+    expect(models.map((m) => [m.id, m.isDefault])).toEqual([
+      ['a', false],
+      ['b', true]
+    ])
   })
 })
 
@@ -377,6 +543,7 @@ describe('OpenAI-compatible agent', () => {
     await agent.turn({
       executable: '',
       model: 'm',
+      effort: '',
       cwd: '/',
       text: 'what is here?',
       resume: null,
@@ -414,6 +581,7 @@ describe('OpenAI-compatible agent', () => {
       agent.turn({
         executable: '',
         model: '',
+        effort: '',
         cwd: '/',
         text: 'hi',
         resume: null,
@@ -424,6 +592,28 @@ describe('OpenAI-compatible agent', () => {
         callTool: async () => ({ text: '', isError: false })
       })
     ).rejects.toThrow(/model/)
+  })
+
+  it('lists models from /models', async () => {
+    let seen = ''
+    const fakeFetch = (async (url: string, init: RequestInit) => {
+      seen = `${url} ${(init.headers as Record<string, string>)['Authorization'] ?? ''}`
+      return new Response(JSON.stringify({ data: [{ id: 'qwen3' }, { id: 'llama3' }] }))
+    }) as unknown as typeof fetch
+    const models = await openAiModels('http://x/v1/', 'k', fakeFetch)
+    expect(seen).toBe('http://x/v1/models Bearer k')
+    expect(models.map((m) => m.id)).toEqual(['llama3', 'qwen3'])
+  })
+
+  it('sends the thinking level as reasoning_effort', async () => {
+    let body: Record<string, unknown> = {}
+    const fakeFetch = (async (_url: string, init: RequestInit) => {
+      body = JSON.parse(String(init.body)) as Record<string, unknown>
+      return sse([{ choices: [{ delta: { content: 'ok' } }] }])
+    }) as unknown as typeof fetch
+    const agent = new OpenAiAgent({ baseUrl: 'http://x/v1', apiKey: null, fetch: fakeFetch })
+    await agent.turn({ ...turnContext(), model: 'm', effort: 'high' })
+    expect(body['reasoning_effort']).toBe('high')
   })
 })
 

@@ -1,159 +1,156 @@
-import type { ChildProcessWithoutNullStreams } from 'node:child_process'
-import { AI_SYSTEM_PROMPT } from '@shared/ai'
-import { killTree, onLines, spawnCli, stderrSummary } from './process'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { AI_SYSTEM_PROMPT, type AiModel } from '@shared/ai'
+import { JsonRpcProcess } from './rpc'
 import { isShellCraftTool, MCP_SERVER_NAME, type Agent, type TurnContext } from './types'
 
 /**
- * Agents that speak the Agent Client Protocol over stdio (JSON-RPC lines):
- * Antigravity (`agy acp --stdio`) and Gemini CLI (`gemini --experimental-acp`).
- * One process per chat, kept between messages.
+ * Agents that speak the Agent Client Protocol over stdio: Antigravity
+ * (`agy acp --stdio`) and Gemini CLI (`gemini --acp`). One process per chat,
+ * kept between messages.
  */
 
 const PROTOCOL_VERSION = 1
-
-interface Pending {
-  resolve: (value: unknown) => void
-  reject: (error: Error) => void
-  timer: ReturnType<typeof setTimeout> | null
+const CLIENT = {
+  protocolVersion: PROTOCOL_VERSION,
+  clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false },
+  clientInfo: { name: 'shellcraft', title: 'ShellCraft', version: '1.0.0' }
 }
 
-interface PermissionOption {
-  optionId?: string
-  kind?: string
+interface SelectValue {
+  value: string
+  name?: string
+  description?: string
+}
+interface SelectOption {
+  id: string
+  category?: string
+  type?: string
+  currentValue?: string
+  options?: (SelectValue | { group?: string; options: SelectValue[] })[]
+}
+export interface AcpSession {
+  sessionId?: string
+  models?: {
+    availableModels?: { modelId: string; name?: string; description?: string }[]
+    currentModelId?: string
+  }
+  configOptions?: SelectOption[]
+}
+
+function selectOption(
+  session: AcpSession,
+  category: 'model' | 'thought_level'
+): SelectOption | undefined {
+  return session.configOptions?.find(
+    (o) => (o.type ?? 'select') === 'select' && (o.category === category || o.id === category)
+  )
+}
+
+function selectValues(option?: SelectOption): SelectValue[] {
+  return (option?.options ?? []).flatMap((v) => ('options' in v ? v.options : [v as SelectValue]))
+}
+
+/** Models and thinking levels an ACP session offers. Exported for tests. */
+export function acpModels(session: AcpSession): AiModel[] {
+  const model = selectOption(session, 'model')
+  const thinking = selectOption(session, 'thought_level')
+  const efforts = selectValues(thinking).map((v) => v.value)
+  if (model) {
+    return selectValues(model).map((v) => ({
+      id: v.value,
+      name: v.name ?? v.value,
+      ...(v.description ? { description: v.description } : {}),
+      isDefault: v.value === model.currentValue,
+      efforts,
+      ...(thinking?.currentValue ? { defaultEffort: thinking.currentValue } : {})
+    }))
+  }
+  return (session.models?.availableModels ?? []).map((m) => ({
+    id: m.modelId,
+    name: m.name ?? m.modelId,
+    ...(m.description ? { description: m.description } : {}),
+    isDefault: m.modelId === session.models?.currentModelId,
+    efforts
+  }))
 }
 
 /** Picks the answer to an ACP permission request. Exported for tests. */
 export function choosePermission(params: unknown): string | null {
   const p = params as {
-    toolCall?: { title?: string; rawInput?: unknown; kind?: string; toolCallId?: string }
-    options?: PermissionOption[]
+    toolCall?: { title?: string; name?: string; toolCallId?: string }
+    options?: { optionId?: string; kind?: string }[]
   }
   const options = Array.isArray(p?.options) ? p.options : []
-  const title = `${p?.toolCall?.title ?? ''} ${p?.toolCall?.toolCallId ?? ''}`
+  const call = p?.toolCall
+  const label = `${call?.name ?? ''} ${call?.title ?? ''} ${call?.toolCallId ?? ''}`
   // Our own tools ask the user in ShellCraft; anything else the agent wants to do itself is refused.
-  const wanted = isShellCraftTool(title) ? 'allow_once' : 'reject_once'
+  const wanted = isShellCraftTool(label) ? 'allow_once' : 'reject_once'
   return options.find((o) => o.kind === wanted && o.optionId)?.optionId ?? null
 }
 
-class AcpConnection {
-  private nextId = 0
-  private readonly pending = new Map<number, Pending>()
-  private stderr = ''
-  closed = false
-  onNotification: (method: string, params: unknown) => void = () => {}
-
-  constructor(
-    private readonly child: ChildProcessWithoutNullStreams,
-    private readonly name: string
-  ) {
-    child.stderr.setEncoding('utf8')
-    child.stderr.on('data', (chunk: string) => {
-      this.stderr = (this.stderr + chunk).slice(-8_000)
+function acpError(name: string, error: unknown): Error {
+  const message = error instanceof Error ? error.message : String(error)
+  if (/auth|log ?in|credential|api key/i.test(message)) {
+    return new Error(`${name} is not signed in. Sign in with its CLI first. (${message})`, {
+      cause: error
     })
-    child.stdin.on('error', () => {})
-    onLines(child.stdout, (line) => this.receive(line))
-    child.once('error', (error) => this.fail(error))
-    child.once('close', (code) =>
-      this.fail(
-        new Error(
-          `${this.name} exited (${code ?? 'killed'})${this.stderr ? `: ${stderrSummary(this.stderr)}` : ''}`
-        )
-      )
+  }
+  return error instanceof Error ? error : new Error(message)
+}
+
+/** Starts the agent, completes the handshake. */
+async function startAcp(
+  name: string,
+  executable: string,
+  args: string[],
+  options: { cwd: string; env: NodeJS.ProcessEnv }
+): Promise<{ rpc: JsonRpcProcess; loadSession: boolean }> {
+  const rpc = new JsonRpcProcess(executable, args, options, name)
+  try {
+    const info = await rpc.request<{ agentCapabilities?: { loadSession?: boolean } }>(
+      'initialize',
+      CLIENT,
+      30_000
     )
+    return { rpc, loadSession: !!info?.agentCapabilities?.loadSession }
+  } catch (error) {
+    rpc.kill()
+    throw acpError(name, error)
   }
+}
 
-  private fail(error: Error): void {
-    this.closed = true
-    for (const entry of this.pending.values()) {
-      if (entry.timer) clearTimeout(entry.timer)
-      entry.reject(error)
-    }
-    this.pending.clear()
-  }
-
-  private write(message: unknown): void {
-    if (!this.closed && this.child.stdin.writable) {
-      this.child.stdin.write(JSON.stringify(message) + '\n')
-    }
-  }
-
-  request<T>(method: string, params: unknown, timeoutMs: number | null = 60_000): Promise<T> {
-    if (this.closed) return Promise.reject(new Error(`${this.name} is not running`))
-    const id = ++this.nextId
-    return new Promise<T>((resolve, reject) => {
-      const timer =
-        timeoutMs === null
-          ? null
-          : setTimeout(() => {
-              this.pending.delete(id)
-              reject(new Error(`${this.name} did not answer ${method}`))
-            }, timeoutMs)
-      this.pending.set(id, { resolve: resolve as (v: unknown) => void, reject, timer })
-      this.write({ jsonrpc: '2.0', id, method, params })
-    })
-  }
-
-  notify(method: string, params: unknown): void {
-    this.write({ jsonrpc: '2.0', method, params })
-  }
-
-  private receive(line: string): void {
-    if (!line.startsWith('{')) return
-    let message: {
-      id?: number | string
-      method?: string
-      params?: unknown
-      result?: unknown
-      error?: { message?: string; code?: number }
-    }
-    try {
-      message = JSON.parse(line) as typeof message
-    } catch {
-      return
-    }
-    if (message.method === undefined && typeof message.id === 'number') {
-      const entry = this.pending.get(message.id)
-      if (!entry) return
-      this.pending.delete(message.id)
-      if (entry.timer) clearTimeout(entry.timer)
-      if (message.error) entry.reject(new Error(message.error.message ?? 'ACP error'))
-      else entry.resolve(message.result)
-      return
-    }
-    if (typeof message.method !== 'string') return
-    if (message.id !== undefined) {
-      // A request from the agent to us.
-      if (message.method === 'session/request_permission') {
-        const optionId = choosePermission(message.params)
-        this.write({
-          jsonrpc: '2.0',
-          id: message.id,
-          result: {
-            outcome: optionId ? { outcome: 'selected', optionId } : { outcome: 'cancelled' }
-          }
-        })
-      } else {
-        this.write({
-          jsonrpc: '2.0',
-          id: message.id,
-          error: { code: -32601, message: 'Not supported by ShellCraft' }
-        })
-      }
-      return
-    }
-    this.onNotification(message.method, message.params)
-  }
-
-  kill(): void {
-    this.closed = true
-    killTree(this.child)
+/** Opens a throwaway session to read the model list (no prompt is sent). */
+export async function acpCatalog(
+  name: string,
+  executable: string,
+  args: string[],
+  env: NodeJS.ProcessEnv
+): Promise<AiModel[]> {
+  const dir = await mkdtemp(join(tmpdir(), 'shellcraft-acp-'))
+  let rpc: JsonRpcProcess | null = null
+  try {
+    rpc = (await startAcp(name, executable, args, { cwd: dir, env })).rpc
+    const session = await rpc.request<AcpSession>(
+      'session/new',
+      { cwd: dir, mcpServers: [] },
+      60_000
+    )
+    return acpModels(session)
+  } catch (error) {
+    throw acpError(name, error)
+  } finally {
+    rpc?.kill()
+    await rm(dir, { recursive: true, force: true }).catch(() => {})
   }
 }
 
 export class AcpAgent implements Agent {
-  private connection: AcpConnection | null = null
+  private rpc: JsonRpcProcess | null = null
   private executable = ''
   private sessionId: string | null = null
+  private session: AcpSession = {}
   private loadSession = false
   private emit: TurnContext['emit'] = () => {}
   private replaying = false
@@ -164,31 +161,28 @@ export class AcpAgent implements Agent {
     private readonly args: string[]
   ) {}
 
-  private async connect(ctx: TurnContext): Promise<AcpConnection> {
-    if (this.connection && !this.connection.closed && this.executable === ctx.executable) {
-      return this.connection
-    }
+  private async connect(ctx: TurnContext): Promise<JsonRpcProcess> {
+    if (this.rpc && !this.rpc.closed && this.executable === ctx.executable) return this.rpc
     this.close()
-    const child = spawnCli(ctx.executable, this.args, { cwd: ctx.cwd, env: ctx.env })
-    const connection = new AcpConnection(child, this.name)
-    connection.onNotification = (method, params) => this.notification(method, params)
-    this.connection = connection
+    const { rpc, loadSession } = await startAcp(this.name, ctx.executable, this.args, {
+      cwd: ctx.cwd,
+      env: ctx.env
+    })
+    rpc.onNotification = (method, params) => this.notification(method, params)
+    rpc.onRequest = (method, params) => {
+      if (method === 'session/request_permission') {
+        const optionId = choosePermission(params)
+        return {
+          outcome: optionId ? { outcome: 'selected', optionId } : { outcome: 'cancelled' }
+        }
+      }
+      throw new Error('Not supported by ShellCraft')
+    }
+    this.rpc = rpc
+    this.loadSession = loadSession
     this.executable = ctx.executable
     this.sessionId = null
-    const info = await connection.request<{
-      protocolVersion?: number
-      agentCapabilities?: { loadSession?: boolean }
-    }>(
-      'initialize',
-      {
-        protocolVersion: PROTOCOL_VERSION,
-        clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false },
-        clientInfo: { name: 'shellcraft', title: 'ShellCraft', version: '1.0.0' }
-      },
-      30_000
-    )
-    this.loadSession = !!info?.agentCapabilities?.loadSession
-    return connection
+    return rpc
   }
 
   private mcpServers(ctx: TurnContext): unknown[] {
@@ -200,6 +194,40 @@ export class AcpAgent implements Agent {
         headers: [{ name: 'Authorization', value: `Bearer ${ctx.mcp.token}` }]
       }
     ]
+  }
+
+  /** Applies the chosen model and thinking level to the session. */
+  private async configure(rpc: JsonRpcProcess, ctx: TurnContext): Promise<void> {
+    const sessionId = this.sessionId
+    if (!sessionId) return
+    const modelOption = selectOption(this.session, 'model')
+    if (ctx.model) {
+      if (modelOption) {
+        if (modelOption.currentValue !== ctx.model) {
+          this.session = {
+            ...this.session,
+            ...(await rpc.request<AcpSession>(
+              'session/set_config_option',
+              { sessionId, configId: modelOption.id, value: ctx.model },
+              15_000
+            ))
+          }
+        }
+      } else if (this.session.models?.currentModelId !== ctx.model) {
+        await rpc.request('session/set_model', { sessionId, modelId: ctx.model }, 15_000)
+      }
+    }
+    const thinking = selectOption(this.session, 'thought_level')
+    if (ctx.effort && thinking && thinking.currentValue !== ctx.effort) {
+      this.session = {
+        ...this.session,
+        ...(await rpc.request<AcpSession>(
+          'session/set_config_option',
+          { sessionId, configId: thinking.id, value: ctx.effort },
+          15_000
+        ))
+      }
+    }
   }
 
   private notification(method: string, params: unknown): void {
@@ -231,63 +259,62 @@ export class AcpAgent implements Agent {
 
   async turn(ctx: TurnContext): Promise<void> {
     this.emit = ctx.emit
-    const connection = await this.connect(ctx)
-    let first = false
-    if (!this.sessionId) {
-      if (ctx.resume && this.loadSession) {
-        try {
-          this.replaying = true
-          this.sessionId = ctx.resume
-          await connection.request(
-            'session/load',
-            { sessionId: ctx.resume, cwd: ctx.cwd, mcpServers: this.mcpServers(ctx) },
+    try {
+      const rpc = await this.connect(ctx)
+      let first = false
+      if (!this.sessionId) {
+        if (ctx.resume && this.loadSession) {
+          try {
+            this.replaying = true
+            this.session = await rpc.request<AcpSession>(
+              'session/load',
+              { sessionId: ctx.resume, cwd: ctx.cwd, mcpServers: this.mcpServers(ctx) },
+              60_000
+            )
+            this.sessionId = ctx.resume
+          } catch {
+            this.sessionId = null
+          } finally {
+            this.replaying = false
+          }
+        }
+        if (!this.sessionId) {
+          this.session = await rpc.request<AcpSession>(
+            'session/new',
+            { cwd: ctx.cwd, mcpServers: this.mcpServers(ctx) },
             60_000
           )
-        } catch {
-          this.sessionId = null
-        } finally {
-          this.replaying = false
+          this.sessionId = this.session.sessionId ?? null
+          if (!this.sessionId) throw new Error(`${this.name} did not open a session.`)
+          first = true
         }
+        ctx.emit({ type: 'session', sessionId: this.sessionId })
       }
-      if (!this.sessionId) {
-        const session = await connection.request<{ sessionId: string }>(
-          'session/new',
-          { cwd: ctx.cwd, mcpServers: this.mcpServers(ctx) },
-          60_000
+      await this.configure(rpc, ctx)
+      const sessionId = this.sessionId
+      const cancel = (): void => rpc.notify('session/cancel', { sessionId })
+      ctx.signal.addEventListener('abort', cancel, { once: true })
+      try {
+        const text = first ? `${AI_SYSTEM_PROMPT}\n\n---\n\n${ctx.text}` : ctx.text
+        const result = await rpc.request<{ stopReason?: string }>(
+          'session/prompt',
+          { sessionId, prompt: [{ type: 'text', text }] },
+          null
         )
-        this.sessionId = session.sessionId
-        first = true
+        if (result?.stopReason === 'refusal') throw new Error(`${this.name} refused the request.`)
+      } finally {
+        ctx.signal.removeEventListener('abort', cancel)
       }
-      ctx.emit({ type: 'session', sessionId: this.sessionId })
-    }
-    const sessionId = this.sessionId
-    const cancel = (): void => connection.notify('session/cancel', { sessionId })
-    ctx.signal.addEventListener('abort', cancel, { once: true })
-    try {
-      const text = first ? `${AI_SYSTEM_PROMPT}\n\n---\n\n${ctx.text}` : ctx.text
-      const result = await connection.request<{ stopReason?: string }>(
-        'session/prompt',
-        { sessionId, prompt: [{ type: 'text', text }] },
-        null
-      )
-      if (result?.stopReason === 'refusal') throw new Error(`${this.name} refused the request.`)
     } catch (error) {
       if (ctx.signal.aborted) return
-      const message = error instanceof Error ? error.message : String(error)
-      if (/auth|log ?in|credential/i.test(message)) {
-        throw new Error(`${this.name} is not signed in. Sign in with its CLI first. (${message})`, {
-          cause: error
-        })
-      }
-      throw error instanceof Error ? error : new Error(message)
-    } finally {
-      ctx.signal.removeEventListener('abort', cancel)
+      throw acpError(this.name, error)
     }
   }
 
   close(): void {
-    this.connection?.kill()
-    this.connection = null
+    this.rpc?.kill()
+    this.rpc = null
     this.sessionId = null
+    this.session = {}
   }
 }

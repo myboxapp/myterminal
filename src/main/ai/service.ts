@@ -8,6 +8,7 @@ import {
   TERMINAL_TOOL_NAMES,
   type AiChatEvent,
   type AiConnection,
+  type AiInspect,
   type AiStatus,
   type DetectedCli,
   type TerminalToolName
@@ -23,6 +24,7 @@ import { CodexAgent } from './agents/codex'
 import { OpenAiAgent } from './agents/openai'
 import type { Agent } from './agents/types'
 import { cliEnv, resolveExecutable } from './detect'
+import { acpArgs, inspectConnection } from './inspect'
 import { McpHttpServer, safeEqual, type McpCaller, type McpToolResult } from './mcp-server'
 import { AiSettingsStore, defaultSettings } from './settings'
 
@@ -194,18 +196,56 @@ async function broadcast(): Promise<AiStatus> {
   return next
 }
 
+// ---- inspect ---------------------------------------------------------------------
+
+const INSPECT_TTL_MS = 5 * 60_000
+const inspections = new Map<string, { key: string; result: Promise<AiInspect> }>()
+
+async function inspect(connectionId: string, refresh: boolean): Promise<AiInspect> {
+  const connection = store.connection(connectionId)
+  if (!connection) throw new UserFacingError('That AI connection no longer exists.')
+  const key = JSON.stringify([
+    connection.kind,
+    connection.executable,
+    connection.baseUrl,
+    connection.hasApiKey
+  ])
+  const cached = inspections.get(connectionId)
+  if (cached && cached.key === key && !refresh) {
+    const result = await cached.result.catch(() => null)
+    if (result && Date.now() - result.checkedAt < INSPECT_TTL_MS) return result
+  }
+  const result = (async () => {
+    const executable =
+      connection.kind === 'openai'
+        ? null
+        : await resolveExecutable(connection.executable, CLI_AGENTS[connection.kind].command)
+    const apiKey =
+      connection.kind === 'openai' && connection.hasApiKey
+        ? await store.apiKey(connection.id).catch(() => null)
+        : null
+    return inspectConnection({ connection, executable, apiKey, env: await cliEnv() })
+  })()
+  inspections.set(connectionId, { key, result })
+  return result
+}
+
 // ---- chats -----------------------------------------------------------------------
 
-function agentFor(connection: AiConnection, apiKey: string | null): Agent {
+async function agentFor(
+  connection: AiConnection,
+  apiKey: string | null,
+  executable: string
+): Promise<Agent> {
   switch (connection.kind) {
     case 'claude-code':
       return new ClaudeCodeAgent()
     case 'codex':
       return new CodexAgent()
     case 'antigravity':
-      return new AcpAgent('Antigravity', ['acp', '--stdio'])
+      return new AcpAgent('Antigravity', await acpArgs('antigravity', executable, await cliEnv()))
     case 'gemini':
-      return new AcpAgent('Gemini CLI', ['--experimental-acp'])
+      return new AcpAgent('Gemini CLI', await acpArgs('gemini', executable, await cliEnv()))
     case 'openai':
       return new OpenAiAgent({ baseUrl: connection.baseUrl, apiKey })
   }
@@ -270,7 +310,7 @@ async function send(
   if (!chat.agent || chat.agentKey !== key) {
     chat.agent?.close()
     if (chat.agent) resume = null
-    chat.agent = agentFor(connection, apiKey)
+    chat.agent = await agentFor(connection, apiKey, executable)
     chat.agentKey = key
   }
 
@@ -290,6 +330,7 @@ async function send(
       await agent.turn({
         executable,
         model: connection.model,
+        effort: connection.effort,
         cwd: homedir(),
         text: request.text,
         resume,
@@ -358,6 +399,11 @@ export function registerAiHandlers(): void {
       await send(event.sender, request)
       return { started: true }
     },
+    isTrustedSender
+  )
+  handle(
+    'ai:inspect',
+    ({ connectionId, refresh }) => inspect(connectionId, refresh ?? false),
     isTrustedSender
   )
   handle('ai:stop', ({ chatId }) => ({ stopped: stop(chatId) }), isTrustedSender)

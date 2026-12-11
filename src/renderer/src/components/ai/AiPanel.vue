@@ -7,14 +7,16 @@ import {
   CircleCheck,
   CircleX,
   LoaderCircle,
+  LogIn,
   Plus,
+  RefreshCw,
   SendHorizontal,
   Settings,
   Square,
   SquareTerminal,
   X
 } from '@lucide/vue'
-import { nextTick, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useAiStore, type ChatEntry } from '../../stores/ai'
 import AiMarkdown from './AiMarkdown.vue'
 
@@ -65,6 +67,47 @@ function onConnection(event: Event): void {
   ai.selectConnection((event.target as HTMLSelectElement).value)
 }
 
+function onModel(event: Event): void {
+  void ai.updateConnection({ model: (event.target as HTMLSelectElement).value })
+}
+
+function onEffort(event: Event): void {
+  void ai.updateConnection({ effort: (event.target as HTMLSelectElement).value })
+}
+
+const EFFORT_NAMES: Record<string, string> = {
+  none: 'None',
+  minimal: 'Minimal',
+  low: 'Low',
+  medium: 'Medium',
+  high: 'High',
+  xhigh: 'Extra high',
+  max: 'Max'
+}
+function effortName(effort: string): string {
+  return EFFORT_NAMES[effort] ?? effort.charAt(0).toUpperCase() + effort.slice(1)
+}
+
+const checking = computed(() => !!(ai.connection && ai.inspecting[ai.connection.id]))
+const defaultModel = computed(() => {
+  const model = ai.models.find((m) => m.isDefault)
+  return model ? `${model.name} (default)` : 'Default model'
+})
+const defaultEffort = computed(() => {
+  const effort = ai.selectedModel?.defaultEffort
+  return effort ? `${effortName(effort)} thinking (default)` : 'Default thinking'
+})
+/** One line under the selectors: version and account, or what is wrong. */
+const state = computed(() => {
+  const info = ai.inspection
+  if (!info) return null
+  const parts: string[] = []
+  if (info.version) parts.push(`v${info.version}`)
+  if (info.signedIn && info.account) parts.push(info.account)
+  else if (info.signedIn) parts.push('connected')
+  return parts.join(' · ')
+})
+
 onMounted(() => {
   scrollDown()
   input.value?.focus()
@@ -101,6 +144,62 @@ onMounted(() => {
         <X :size="14" />
       </button>
     </header>
+    <div v-if="ai.connection" class="opts">
+      <select
+        class="mt-select opt"
+        :value="ai.connection.model"
+        title="Model"
+        data-testid="ai-model"
+        @change="onModel"
+      >
+        <option value="">{{ defaultModel }}</option>
+        <option v-for="m in ai.models" :key="m.id" :value="m.id" :title="m.description ?? m.id">
+          {{ m.name }}
+        </option>
+      </select>
+      <select
+        class="mt-select opt"
+        :value="ai.connection.effort"
+        :disabled="!ai.efforts.length"
+        :title="
+          ai.efforts.length ? 'Thinking level' : 'This model has no thinking levels to choose'
+        "
+        data-testid="ai-effort"
+        @change="onEffort"
+      >
+        <option value="">{{ defaultEffort }}</option>
+        <option v-for="e in ai.efforts" :key="e" :value="e">{{ effortName(e) }}</option>
+      </select>
+      <button
+        class="mt-icon-btn"
+        title="Check connection and reload models"
+        data-testid="ai-recheck"
+        :disabled="checking"
+        @click="ai.inspect(ai.connection.id, true)"
+      >
+        <RefreshCw :size="13" :class="{ spin: checking }" />
+      </button>
+    </div>
+    <div
+      v-if="ai.inspection?.error"
+      class="state state--error"
+      role="status"
+      data-testid="ai-state"
+    >
+      <span>{{ ai.inspection.error }}</span>
+      <button
+        v-if="ai.inspection.signedIn === false && ai.inspection.loginCommand"
+        class="mt-btn signin"
+        data-testid="ai-sign-in"
+        @click="ai.signIn()"
+      >
+        <LogIn :size="12" /> Sign in
+      </button>
+    </div>
+    <div v-else-if="checking && !ai.inspection" class="state">
+      Checking {{ ai.connection?.name }}…
+    </div>
+    <div v-else-if="state" class="state" data-testid="ai-state">{{ state }}</div>
 
     <div ref="list" class="log" data-testid="ai-log">
       <div v-if="!ai.entries.length" class="empty">
@@ -257,6 +356,39 @@ onMounted(() => {
   min-width: 0;
   padding: 3px 6px;
   font-size: 12px;
+}
+.opts {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 10px;
+}
+.opt {
+  flex: 1;
+  min-width: 0;
+  padding: 2px 6px;
+  font-size: 12px;
+}
+.state {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px 6px;
+  border-bottom: 1px solid var(--border);
+  font-size: 11px;
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+.state--error {
+  color: var(--warn);
+}
+.signin {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  font-size: 11px;
 }
 .log {
   display: flex;

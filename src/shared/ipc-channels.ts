@@ -71,6 +71,7 @@ export const IPC_CHANNELS = [
   'ai:status',
   'ai:detect',
   'ai:saveConnection',
+  'ai:inspect',
   'ai:deleteConnection',
   'ai:updateSettings',
   'ai:send',

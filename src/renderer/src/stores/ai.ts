@@ -7,6 +7,8 @@ import {
   type AiChatEvent,
   type AiConnection,
   type AiConnectionInput,
+  type AiInspect,
+  type AiModel,
   type AiStatus,
   type ApprovalMode,
   type TerminalToolName,
@@ -115,6 +117,128 @@ export const useAiStore = defineStore('ai', () => {
   watch(connectionId, (id) => {
     if (id) localStorage.setItem(CONNECTION_KEY, id)
   })
+
+  // ---- models and sign-in --------------------------------------------------------
+
+  /** What each connection reported: version, sign-in, models, thinking levels. */
+  const inspections = ref<Record<string, AiInspect>>({})
+  const inspecting = ref<Record<string, boolean>>({})
+
+  async function inspect(id: string, refresh = false): Promise<void> {
+    if (inspecting.value[id]) return
+    inspecting.value = { ...inspecting.value, [id]: true }
+    try {
+      const result = await window.api.ai.inspect(id, refresh)
+      if (result.ok) {
+        inspections.value = { ...inspections.value, [id]: result.data }
+      } else {
+        const previous = inspections.value[id]
+        inspections.value = {
+          ...inspections.value,
+          [id]: {
+            connectionId: id,
+            path: previous?.path ?? null,
+            version: null,
+            signedIn: null,
+            account: null,
+            models: previous?.models ?? [],
+            error: result.error.message,
+            loginCommand: previous?.loginCommand ?? null,
+            checkedAt: Date.now()
+          }
+        }
+      }
+    } finally {
+      inspecting.value = { ...inspecting.value, [id]: false }
+    }
+  }
+
+  const inspection = computed<AiInspect | null>(() =>
+    connection.value ? (inspections.value[connection.value.id] ?? null) : null
+  )
+
+  /** Models to choose from: the listed ones, plus a typed-in model that isn't listed. */
+  const models = computed<AiModel[]>(() => {
+    const listed = inspection.value?.models ?? []
+    const current = connection.value?.model
+    if (current && !listed.some((m) => m.id === current)) {
+      return [...listed, { id: current, name: current, isDefault: false, efforts: [] }]
+    }
+    return listed
+  })
+
+  const selectedModel = computed<AiModel | null>(() => {
+    const id = connection.value?.model
+    return (
+      (id ? models.value.find((m) => m.id === id) : models.value.find((m) => m.isDefault)) ?? null
+    )
+  })
+
+  /** Thinking levels of the chosen model (or of any listed model when none is chosen). */
+  const efforts = computed<string[]>(() => {
+    const own = selectedModel.value?.efforts ?? []
+    if (own.length) return own
+    const all = new Set(models.value.flatMap((m) => m.efforts))
+    const current = connection.value?.effort
+    if (current) all.add(current)
+    return [...all]
+  })
+
+  async function updateConnection(patch: { model?: string; effort?: string }): Promise<void> {
+    const c = connection.value
+    if (!c) return
+    const next = { ...c, ...patch }
+    // A thinking level the new model doesn't have goes back to the default.
+    if (patch.model !== undefined && next.effort) {
+      const model = models.value.find((m) => m.id === next.model)
+      if (model?.efforts.length && !model.efforts.includes(next.effort)) next.effort = ''
+    }
+    const error = await saveConnection({
+      id: c.id,
+      name: c.name,
+      kind: c.kind,
+      executable: c.executable,
+      model: next.model,
+      effort: next.effort,
+      baseUrl: c.baseUrl
+    })
+    if (error) showNotice(error)
+  }
+
+  /** Opens a terminal running the CLI's sign-in command. */
+  function signIn(): void {
+    const command = inspection.value?.loginCommand
+    if (!command) return
+    workspaces.newTab(undefined, null, command)
+  }
+
+  function showNotice(text: string): void {
+    notice.value = text
+    setTimeout(() => {
+      if (notice.value === text) notice.value = null
+    }, 4_000)
+  }
+
+  // Check the chosen connection when the panel opens, and again when its setup changes.
+  const checked = new Map<string, string>()
+  watch(
+    () => {
+      const c = connection.value
+      return [
+        panelOpen.value,
+        c?.id,
+        c ? [c.kind, c.executable, c.baseUrl, c.hasApiKey].join('|') : ''
+      ] as const
+    },
+    ([open, id, key]) => {
+      if (!open || !id) return
+      if (checked.get(id) === key && inspections.value[id]) return
+      const changed = checked.has(id)
+      checked.set(id, key)
+      void inspect(id, changed)
+    },
+    { immediate: true }
+  )
 
   // ---- setup -----------------------------------------------------------------------
 
@@ -412,8 +536,7 @@ export const useAiStore = defineStore('ai', () => {
   function insertIntoTerminal(code: string): void {
     const tab = workspaces.activeTab
     if (!tab || !workspaces.sendToSession(tab.sessionId, code.trimEnd(), false)) {
-      notice.value = 'Open a terminal first.'
-      setTimeout(() => (notice.value = null), 3_000)
+      showNotice('Open a terminal first.')
     }
   }
 
@@ -445,6 +568,15 @@ export const useAiStore = defineStore('ai', () => {
     selectConnection,
     decide,
     insertIntoTerminal,
-    isInstalled
+    isInstalled,
+    inspections,
+    inspecting,
+    inspection,
+    inspect,
+    models,
+    selectedModel,
+    efforts,
+    updateConnection,
+    signIn
   }
 })

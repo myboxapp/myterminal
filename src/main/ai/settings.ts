@@ -34,6 +34,7 @@ export function defaultSettings(): AiSettings {
     kind,
     executable: '',
     model: '',
+    effort: '',
     baseUrl: '',
     hasApiKey: false
   })
@@ -49,6 +50,7 @@ export function defaultSettings(): AiSettings {
         kind: 'openai',
         executable: '',
         model: 'qwen3',
+        effort: '',
         baseUrl: 'http://127.0.0.1:11434/v1',
         hasApiKey: false
       }
@@ -125,6 +127,7 @@ export class AiSettingsStore {
       kind: data.kind,
       executable: data.kind === 'openai' ? '' : data.executable,
       model: data.model,
+      effort: data.effort,
       baseUrl: data.kind === 'openai' ? data.baseUrl : '',
       hasApiKey: data.kind === 'openai' && hasApiKey
     }

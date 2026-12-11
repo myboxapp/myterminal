@@ -29,6 +29,7 @@ import { updateStatusSchema } from './updates'
 import {
   aiChatEventSchema,
   aiConnectionInputSchema,
+  aiInspectSchema,
   aiStatusSchema,
   APPROVAL_MODES,
   toolRequestSchema
@@ -376,6 +377,11 @@ export const ipcContract = {
   /** Looks for installed AI CLIs again. */
   'ai:detect': { request: z.undefined(), response: aiStatusSchema },
   'ai:saveConnection': { request: aiConnectionInputSchema, response: aiStatusSchema },
+  /** Checks a connection: installed, version, signed in, and its models and thinking levels. */
+  'ai:inspect': {
+    request: z.object({ connectionId: idSchema, refresh: z.boolean().default(false) }),
+    response: aiInspectSchema
+  },
   'ai:deleteConnection': { request: z.object({ id: idSchema }), response: aiStatusSchema },
   'ai:updateSettings': {
     request: z.object({
