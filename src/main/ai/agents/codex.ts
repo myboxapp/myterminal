@@ -117,6 +117,8 @@ export class CodexAgent implements Agent {
   private threadId: string | null = null
   private turnId: string | null = null
   private current: Running | null = null
+  /** The account's default model from `model/list`, used when none is chosen. */
+  private defaultModel: string | null = null
 
   private async connect(ctx: TurnContext): Promise<JsonRpcProcess> {
     if (this.rpc && !this.rpc.closed && this.executable === ctx.executable) return this.rpc
@@ -136,7 +138,16 @@ export class CodexAgent implements Agent {
       this.close()
       throw new Error(CODEX_NOT_SIGNED_IN)
     }
+    // Without a model, Codex falls back to its config default, which may be a model
+    // this account can't use. The list is resolved for the signed-in account, so its
+    // default (the one the panel shows) is sent instead.
+    const models = await codexModels(rpc).catch(() => [])
+    this.defaultModel = (models.find((m) => m.isDefault) ?? models[0])?.id ?? null
     return rpc
+  }
+
+  private model(ctx: TurnContext): string {
+    return ctx.model || this.defaultModel || ''
   }
 
   private async thread(rpc: JsonRpcProcess, ctx: TurnContext): Promise<string> {
@@ -152,7 +163,7 @@ export class CodexAgent implements Agent {
       sandbox: 'read-only',
       developerInstructions: AI_SYSTEM_PROMPT,
       config,
-      ...(ctx.model ? { model: ctx.model } : {})
+      ...(this.model(ctx) ? { model: this.model(ctx) } : {})
     }
     if (ctx.resume) {
       // Continue the earlier conversation (its dynamic tools are stored with it).
@@ -210,7 +221,7 @@ export class CodexAgent implements Agent {
             cwd: ctx.cwd,
             approvalPolicy: 'never',
             sandboxPolicy: { type: 'readOnly', networkAccess: false },
-            ...(ctx.model ? { model: ctx.model } : {}),
+            ...(this.model(ctx) ? { model: this.model(ctx) } : {}),
             ...(ctx.effort ? { effort: ctx.effort } : {})
           },
           60_000
@@ -346,10 +357,33 @@ function turnErrorText(error?: CodexTurnError | null): string {
   return details && !message.includes(details) ? `${message} (${details})` : message
 }
 
+/** Pulls the readable message out of a raw API error (often JSON). */
+function readable(detail: string): { text: string; code: string | null } {
+  const json = /\{[\s\S]*\}/.exec(detail)?.[0]
+  if (json) {
+    try {
+      const parsed = JSON.parse(json) as {
+        message?: string
+        code?: string
+        error?: { message?: string; code?: string }
+      }
+      const text = parsed.error?.message ?? parsed.message
+      if (text) return { text, code: parsed.error?.code ?? parsed.code ?? null }
+    } catch {
+      // not JSON after all
+    }
+  }
+  return { text: detail, code: /model_not_found/.test(detail) ? 'model_not_found' : null }
+}
+
 export function codexError(detail: string): string {
   if (detail.startsWith('Codex')) return detail
-  if (/log ?in|auth|401|unauthori[sz]ed|sign in/i.test(detail)) {
-    return `${CODEX_NOT_SIGNED_IN} (${detail.slice(0, 200)})`
+  const { text, code } = readable(detail)
+  if (code === 'model_not_found' || /model is not supported|model_not_found/i.test(text)) {
+    return `Codex: ${text} Pick another model above (the list shows the models your account offers).`
   }
-  return `Codex: ${detail.slice(0, 600)}`
+  if (/log ?in|auth|401|unauthori[sz]ed|sign in/i.test(text)) {
+    return `${CODEX_NOT_SIGNED_IN} (${text.slice(0, 200)})`
+  }
+  return `Codex: ${text.slice(0, 600)}`
 }

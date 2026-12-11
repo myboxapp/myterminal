@@ -345,7 +345,11 @@ export const useAiStore = defineStore('ai', () => {
         for (const entry of entries.value) {
           if (entry.kind === 'activity' && entry.status === 'running') entry.status = 'done'
         }
-        if (event.error) entries.value.push({ id: newId('m'), kind: 'error', text: event.error })
+        if (event.error) {
+          entries.value.push({ id: newId('m'), kind: 'error', text: event.error })
+          // Sign-in or the model list may have changed: check again.
+          if (connection.value) void inspect(connection.value.id, true)
+        }
         return
     }
   }

@@ -13,7 +13,7 @@ import {
   claudeArgs,
   parseClaudeHelp
 } from '../../src/main/ai/agents/claude-code'
-import { CodexAgent, parseCodexModels } from '../../src/main/ai/agents/codex'
+import { CodexAgent, codexError, parseCodexModels } from '../../src/main/ai/agents/codex'
 import { acpModels, choosePermission } from '../../src/main/ai/agents/acp'
 import { OpenAiAgent, openAiModels } from '../../src/main/ai/agents/openai'
 import { claudeModels, inspectConnection } from '../../src/main/ai/inspect'
@@ -374,6 +374,31 @@ describe('Codex', () => {
       { type: 'session', sessionId: 'thread_1' },
       { type: 'text', text: 'effort=high model=gpt-x tool=pty_1 bash' }
     ])
+  })
+
+  it.runIf(unix)("uses the account's default model when none is chosen", async () => {
+    const agent = new CodexAgent()
+    const events: AiChatEvent[] = []
+    try {
+      await agent.turn({
+        ...turnContext(),
+        executable: fake,
+        env: { ...process.env },
+        emit: (e) => events.push(e)
+      })
+    } finally {
+      agent.close()
+    }
+    expect(events).toContainEqual({ type: 'text', text: 'effort= model=gpt-x tool=' })
+  })
+
+  it('explains a model the account cannot use', () => {
+    const raw =
+      '{"type":"error","status":400,"error":{"type":"invalid_request_error","message":"The \'gpt-z\' model is not supported when using Codex with a ChatGPT account.","code":"model_not_found"}}'
+    const text = codexError(raw)
+    expect(text).toMatch(/^Codex: The 'gpt-z' model is not supported/)
+    expect(text).toMatch(/Pick another model/)
+    expect(text).not.toContain('{')
   })
 
   it.runIf(unix)('explains a missing sign-in', async () => {
