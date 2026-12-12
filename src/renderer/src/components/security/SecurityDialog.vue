@@ -318,7 +318,7 @@ onMounted(() => first.value?.focus())
 
 <style scoped>
 .security {
-  width: min(460px, calc(100vw - 48px));
+  width: min(460px, calc((100vw - 48px) / var(--ui-scale)));
 }
 .security__form {
   display: flex;

@@ -145,7 +145,7 @@ onMounted(() => input.value?.focus())
   padding-top: 12vh;
 }
 .quick {
-  width: min(560px, calc(100vw - 48px));
+  width: min(560px, calc((100vw - 48px) / var(--ui-scale)));
   gap: 8px;
 }
 .list {

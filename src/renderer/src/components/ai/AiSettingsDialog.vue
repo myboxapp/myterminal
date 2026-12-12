@@ -397,7 +397,7 @@ function copy(text: string): void {
 
 <style scoped>
 .settings {
-  width: min(620px, calc(100vw - 48px));
+  width: min(620px, calc((100vw - 48px) / var(--ui-scale)));
 }
 section {
   display: flex;

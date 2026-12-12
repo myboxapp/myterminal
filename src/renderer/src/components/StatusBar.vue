@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Bot, Download, Lock, LockOpen, RefreshCw } from '@lucide/vue'
+import { Bot, Download, Lock, LockOpen, Moon, RefreshCw, Settings, Sun } from '@lucide/vue'
 import { computed } from 'vue'
 import { useAppStore } from '../stores/app'
 import { useWorkspaceStore } from '../stores/workspaces'
@@ -7,6 +7,7 @@ import { useRemoteStore } from '../stores/remote'
 import { useSecurityStore } from '../stores/security'
 import { useUpdateStore } from '../stores/updates'
 import { useAiStore } from '../stores/ai'
+import { useSettingsStore } from '../stores/settings'
 import { updateLabel } from '@shared/updates'
 
 const app = useAppStore()
@@ -15,6 +16,7 @@ const remote = useRemoteStore()
 const security = useSecurityStore()
 const updates = useUpdateStore()
 const ai = useAiStore()
+const settings = useSettingsStore()
 
 /** Progress is always shown; "up to date" and errors only after a manual check. */
 const updateText = computed(() => {
@@ -96,13 +98,29 @@ const left = computed(() => {
       </button>
       <button
         class="status__btn"
-        title="Toggle light/dark theme"
+        :title="`Switch to ${settings.uiMode === 'dark' ? 'light' : 'dark'} theme (more themes in Settings)`"
         data-testid="theme-toggle"
-        @click="store.setTheme(store.theme === 'dark' ? 'light' : 'dark')"
+        @click="settings.update({ uiTheme: settings.uiMode === 'dark' ? 'light' : 'dark' })"
       >
-        {{ store.theme === 'dark' ? 'Dark' : 'Light' }}
+        <Moon v-if="settings.uiMode === 'dark'" :size="12" /><Sun v-else :size="12" />
+        {{ settings.uiMode === 'dark' ? 'Dark' : 'Light' }}
       </button>
-      <span>{{ store.fontSize }}px</span>
+      <button
+        class="status__btn"
+        title="Terminal font (Ctrl+= / Ctrl+- / Ctrl+0 to zoom)"
+        data-testid="status-font-size"
+        @click="settings.openSettings('terminal')"
+      >
+        {{ settings.appearance.fontSize }}px
+      </button>
+      <button
+        class="status__btn"
+        title="Settings (Ctrl+,)"
+        data-testid="settings-open"
+        @click="settings.openSettings()"
+      >
+        <Settings :size="12" /> Settings
+      </button>
       <span
         v-if="updateText"
         :class="{ status__warn: updates.status?.state === 'error' }"

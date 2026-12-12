@@ -174,10 +174,11 @@ onMounted(() => {
   padding-top: 12vh;
 }
 .palette {
+  zoom: var(--ui-scale);
   display: flex;
   flex-direction: column;
-  width: min(680px, calc(100vw - 48px));
-  max-height: 70vh;
+  width: min(680px, calc((100vw - 48px) / var(--ui-scale)));
+  max-height: calc(70vh / var(--ui-scale));
   border: 1px solid var(--border);
   border-radius: 8px;
   background: var(--bg-sidebar);

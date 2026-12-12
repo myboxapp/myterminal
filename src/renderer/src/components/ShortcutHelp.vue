@@ -42,6 +42,7 @@ const emit = defineEmits<{ close: [] }>()
   background: rgb(0 0 0 / 40%);
 }
 .dialog {
+  zoom: var(--ui-scale);
   min-width: 420px;
   padding: 16px 20px;
   border: 1px solid var(--border);

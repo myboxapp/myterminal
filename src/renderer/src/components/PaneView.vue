@@ -185,6 +185,7 @@ function statusOf(status: string, exitCode: number | null): string {
   border-color: var(--accent);
 }
 .pane__bar {
+  zoom: var(--ui-scale);
   display: flex;
   align-items: center;
   gap: 4px;

@@ -19,6 +19,8 @@ import SecurityDialog from './components/security/SecurityDialog.vue'
 import AiPanel from './components/ai/AiPanel.vue'
 import AiSettingsDialog from './components/ai/AiSettingsDialog.vue'
 import { useAiStore } from './stores/ai'
+import { useSettingsStore } from './stores/settings'
+import SettingsDialog from './components/settings/SettingsDialog.vue'
 
 const app = useAppStore()
 const store = useWorkspaceStore()
@@ -28,6 +30,8 @@ const remote = useRemoteStore()
 const security = useSecurityStore()
 const updates = useUpdateStore()
 const ai = useAiStore()
+// Created up front: it applies the theme, fonts and cursor as the app starts.
+const settings = useSettingsStore()
 const locked = computed(() => security.status?.state === 'locked')
 
 const dialogOpen = computed(
@@ -45,7 +49,8 @@ const dialogOpen = computed(
     !!ssh.configPreview ||
     !!ssh.runRequest ||
     security.dialogOpen ||
-    ai.settingsOpen
+    ai.settingsOpen ||
+    settings.open
 )
 // Give the keyboard back to the terminal when the last dialog closes.
 watch(dialogOpen, (open) => {
@@ -92,7 +97,7 @@ function run(action: ShortcutAction): void {
     case 'focusPane':
       return store.moveFocus(action.direction)
     case 'zoom':
-      return store.zoom(action.delta)
+      return settings.zoom(action.delta)
     case 'palette':
       library.paletteOpen = !library.paletteOpen
       return
@@ -113,12 +118,20 @@ function run(action: ShortcutAction): void {
       return
     case 'toggleAi':
       return ai.togglePanel()
+    case 'settings':
+      if (settings.open) settings.open = false
+      else settings.openSettings()
+      return
   }
 }
 
 function onKeydown(event: KeyboardEvent): void {
   // While locked only the lock screen takes keys (terminals keep running underneath).
   if (locked.value) return
+  if (event.key === 'Escape' && settings.open) {
+    settings.open = false
+    return
+  }
   if (event.key === 'Escape' && showHelp.value) {
     showHelp.value = false
     return
@@ -145,7 +158,23 @@ onMounted(async () => {
     ;(window as unknown as { __shellcraft: unknown }).__shellcraft = {
       activeBufferText: () =>
         store.activeTab ? store.registry.bufferText(store.activeTab.sessionId) : '',
-      tabCount: () => document.querySelectorAll('[data-testid="tab"]').length
+      tabCount: () => document.querySelectorAll('[data-testid="tab"]').length,
+      activeTerminalOptions: () => {
+        const term = store.activeTab && store.registry.get(store.activeTab.sessionId)?.term
+        if (!term) return null
+        const { fontFamily, fontSize, lineHeight, letterSpacing, cursorStyle, cursorBlink } =
+          term.options
+        return {
+          fontFamily,
+          fontSize,
+          lineHeight,
+          letterSpacing,
+          cursorStyle,
+          cursorBlink,
+          background: term.options.theme?.background,
+          foreground: term.options.theme?.foreground
+        }
+      }
     }
   }
 })
@@ -158,6 +187,7 @@ watch(
       showHelp.value = false
       security.dialogOpen = false
       ai.settingsOpen = false
+      settings.open = false
       library.clear()
       ssh.closeDialogs()
     } else if (prev === 'locked') {
@@ -204,6 +234,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown, true))
     <LibraryDialogs />
     <SecurityDialog v-if="security.dialogOpen && !locked" />
     <AiSettingsDialog v-if="ai.settingsOpen && !locked" />
+    <SettingsDialog v-if="settings.open && !locked" @shortcuts="showHelp = true" />
     <LockScreen v-if="locked" />
   </div>
 </template>
@@ -211,8 +242,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown, true))
 <style scoped>
 .shell {
   display: grid;
-  grid-template-columns: var(--sidebar-width) 1fr;
-  grid-template-rows: 1fr var(--statusbar-height);
+  grid-template-columns: var(--sidebar-w) 1fr;
+  grid-template-rows: 1fr var(--statusbar-h);
   grid-template-areas:
     'sidebar main'
     'status status';
@@ -225,13 +256,13 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown, true))
     'status';
 }
 .shell--panel {
-  grid-template-columns: var(--sidebar-width) 1fr var(--panel-width);
+  grid-template-columns: var(--sidebar-w) 1fr var(--panel-w);
   grid-template-areas:
     'sidebar main panel'
     'status status status';
 }
 .shell--panel.shell--no-sidebar {
-  grid-template-columns: 1fr var(--panel-width);
+  grid-template-columns: 1fr var(--panel-w);
   grid-template-areas:
     'main panel'
     'status status';
@@ -241,6 +272,14 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown, true))
 }
 .shell__sidebar {
   grid-area: sidebar;
+}
+/* UI text size (Settings): side columns and the status bar scale as a whole. */
+.shell__sidebar,
+.shell__panel,
+.shell__status {
+  zoom: var(--ui-scale);
+  min-width: 0;
+  min-height: 0;
 }
 .shell__main {
   grid-area: main;

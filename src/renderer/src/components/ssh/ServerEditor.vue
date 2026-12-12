@@ -384,8 +384,8 @@ onMounted(() => hostInput.value?.focus())
 
 <style scoped>
 .editor {
-  width: min(680px, calc(100vw - 48px));
-  max-height: calc(100vh - 48px);
+  width: min(680px, calc((100vw - 48px) / var(--ui-scale)));
+  max-height: calc((100vh - 48px) / var(--ui-scale));
   overflow-y: auto;
 }
 .host {
