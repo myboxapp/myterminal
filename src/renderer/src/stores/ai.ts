@@ -20,11 +20,33 @@ import { useWorkspaceStore } from './workspaces'
 import { useRemoteStore } from './remote'
 
 export type ToolStatus = 'approval' | 'running' | 'done' | 'failed' | 'denied'
+export type WorkflowStatus = 'running' | 'paused' | 'done' | 'stopped' | 'failed'
+
+/** A saved prompt or workflow, with its variables filled in, ready to send. */
+export interface PromptRun {
+  title: string
+  steps: { text: string; pause: boolean }[]
+  connectionId: string | null
+  model: string
+  effort: string
+  newChat: boolean
+}
 
 export type ChatEntry =
   | { id: string; kind: 'user'; text: string }
   | { id: string; kind: 'assistant'; text: string }
   | { id: string; kind: 'error'; text: string }
+  | {
+      id: string
+      kind: 'workflow'
+      title: string
+      /** Steps sent so far (the next one to send is steps[index]). */
+      index: number
+      total: number
+      status: WorkflowStatus
+      /** The step waiting for Continue, shown on the card. */
+      next: string
+    }
   | {
       id: string
       kind: 'activity'
@@ -75,6 +97,8 @@ export const useAiStore = defineStore('ai', () => {
   const allowExternal = ref(false)
   const notice = ref<string | null>(null)
   const draft = ref('')
+  /** Bumped to focus the message box. */
+  const focusRequest = ref(0)
 
   const approvals = new Map<string, (allowed: boolean) => void>()
   const aborts = new Map<string, AbortController>()
@@ -342,6 +366,7 @@ export const useAiStore = defineStore('ai', () => {
       }
       case 'done':
         busy.value = false
+        endTurn(event.error ?? null)
         for (const entry of entries.value) {
           if (entry.kind === 'activity' && entry.status === 'running') entry.status = 'done'
         }
@@ -354,26 +379,161 @@ export const useAiStore = defineStore('ai', () => {
     }
   }
 
+  /** Resolves when the running turn ends: with its error, or null. */
+  let turnEnded: ((error: string | null) => void) | null = null
+
   async function send(): Promise<void> {
     const text = draft.value.trim()
-    const target = connection.value
-    if (!text || busy.value || !target) return
-    entries.value.push({ id: newId('m'), kind: 'user', text })
+    if (!text || busy.value || !connection.value) return
     draft.value = ''
+    await sendText(text)
+  }
+
+  /**
+   * Sends one message and waits for the answer to finish. Returns the error, or
+   * null. model/effort override the connection's for this message.
+   */
+  async function sendText(
+    text: string,
+    options: { model?: string; effort?: string } = {}
+  ): Promise<string | null> {
+    const target = connection.value
+    if (!target) return 'Choose an AI connection first.'
+    if (busy.value) return 'Still answering the last message.'
+    entries.value.push({ id: newId('m'), kind: 'user', text })
     busy.value = true
+    const ended = new Promise<string | null>((resolve) => (turnEnded = resolve))
     const result = await window.api.ai.send({
       chatId: chatId.value,
       connectionId: target.id,
       text,
-      resume: resume.value
+      resume: resume.value,
+      ...(options.model ? { model: options.model } : {}),
+      ...(options.effort ? { effort: options.effort } : {})
     })
     if (!result.ok) {
       busy.value = false
+      turnEnded = null
       entries.value.push({ id: newId('m'), kind: 'error', text: result.error.message })
+      return result.error.message
+    }
+    return ended
+  }
+
+  function endTurn(error: string | null): void {
+    const resolve = turnEnded
+    turnEnded = null
+    resolve?.(error)
+  }
+
+  // ---- saved prompts and workflows ------------------------------------------------
+
+  /** The workflow running in this chat, if any. */
+  let workflow: { entryId: string; cancelled: boolean; resume: (() => void) | null } | null = null
+
+  function workflowEntry(id: string): Extract<ChatEntry, { kind: 'workflow' }> | undefined {
+    return entries.value.find(
+      (e): e is Extract<ChatEntry, { kind: 'workflow' }> => e.kind === 'workflow' && e.id === id
+    )
+  }
+
+  const workflowRunning = computed(() =>
+    entries.value.some(
+      (e) => e.kind === 'workflow' && (e.status === 'running' || e.status === 'paused')
+    )
+  )
+
+  /**
+   * Sends a saved prompt's steps one after another in this chat. A step marked
+   * pause waits for Continue. Stops at the first error.
+   */
+  async function runPrompt(run: PromptRun): Promise<void> {
+    panelOpen.value = true
+    if (busy.value || workflow) {
+      showNotice('Wait for the current answer to finish, or stop it first.')
+      return
+    }
+    if (run.connectionId && run.connectionId !== connection.value?.id) {
+      if (connections.value.some((c) => c.id === run.connectionId)) {
+        selectConnection(run.connectionId)
+      } else {
+        showNotice(`The prompt's AI connection no longer exists; using ${connection.value?.name}.`)
+      }
+    }
+    if (!connection.value) {
+      showNotice('Add an AI connection in AI settings first.')
+      return
+    }
+    if (run.newChat && entries.value.length) await newChat()
+    const options = { model: run.model, effort: run.effort }
+    const steps = run.steps.filter((s) => s.text.trim())
+    if (steps.length === 0) return
+    if (steps.length === 1 && !steps[0]?.pause) {
+      await sendText(steps[0]?.text.trim() ?? '', options)
+      return
+    }
+
+    const entry: Extract<ChatEntry, { kind: 'workflow' }> = {
+      id: newId('w'),
+      kind: 'workflow',
+      title: run.title,
+      index: 0,
+      total: steps.length,
+      status: 'running',
+      next: ''
+    }
+    entries.value.push(entry)
+    const state = { entryId: entry.id, cancelled: false, resume: null as (() => void) | null }
+    workflow = state
+    const live = (): Extract<ChatEntry, { kind: 'workflow' }> => workflowEntry(entry.id) ?? entry
+    try {
+      for (const [i, step] of steps.entries()) {
+        if (state.cancelled) break
+        if (step.pause) {
+          live().status = 'paused'
+          live().next = step.text.trim()
+          await new Promise<void>((resolve) => (state.resume = resolve))
+          state.resume = null
+          if (state.cancelled) break
+          live().status = 'running'
+          live().next = ''
+        }
+        const error = await sendText(step.text.trim(), options)
+        if (state.cancelled) break
+        live().index = i + 1
+        if (error) {
+          live().status = 'failed'
+          return
+        }
+      }
+      live().status = state.cancelled ? 'stopped' : 'done'
+    } finally {
+      if (workflow === state) workflow = null
     }
   }
 
+  /** Opens the panel with text in the message box, to edit before sending. */
+  function draftText(text: string): void {
+    panelOpen.value = true
+    draft.value = text
+    focusRequest.value++
+  }
+
+  /** Continue (true) or stop (false) a workflow waiting at a paused step. */
+  function continueWorkflow(go: boolean): void {
+    if (!workflow) return
+    if (!go) workflow.cancelled = true
+    workflow.resume?.()
+  }
+
+  function cancelWorkflow(): void {
+    if (!workflow) return
+    workflow.cancelled = true
+    workflow.resume?.()
+  }
+
   async function stop(): Promise<void> {
+    cancelWorkflow()
     for (const [requestId, decide] of approvals) {
       const entry = toolEntry(requestId)
       if (entry && !entry.external) decide(false)
@@ -383,9 +543,11 @@ export const useAiStore = defineStore('ai', () => {
     }
     await window.api.ai.stop(chatId.value)
     busy.value = false
+    endTurn(null)
   }
 
   async function newChat(): Promise<void> {
+    cancelWorkflow()
     if (busy.value) await stop()
     void window.api.ai.endChat(chatId.value)
     chatId.value = newId('chat')
@@ -567,6 +729,12 @@ export const useAiStore = defineStore('ai', () => {
     deleteConnection,
     updateSettings,
     send,
+    sendText,
+    runPrompt,
+    draftText,
+    focusRequest,
+    continueWorkflow,
+    workflowRunning,
     stop,
     newChat,
     selectConnection,

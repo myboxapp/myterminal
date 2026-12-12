@@ -203,6 +203,46 @@ const migrations: Migration[] = [
         );
       `)
     }
+  },
+  {
+    // AI prompts and workflows become a fifth item kind. Their steps and model
+    // choice live in `prompts`; the item body holds the steps' text for search.
+    version: 5,
+    foreignKeysOff: true,
+    up: (db) => {
+      db.exec(`
+        CREATE TABLE items_v5 (
+          id           TEXT PRIMARY KEY,
+          kind         TEXT NOT NULL
+                       CHECK (kind IN ('command', 'snippet', 'script', 'server', 'prompt')),
+          folder_id    TEXT REFERENCES folders(id) ON DELETE CASCADE,
+          title        TEXT NOT NULL,
+          body         TEXT NOT NULL DEFAULT '',
+          description  TEXT NOT NULL DEFAULT '',
+          language     TEXT CHECK (language IN ('powershell', 'cmd', 'bash', 'sh', 'zsh')),
+          is_favorite  INTEGER NOT NULL DEFAULT 0,
+          use_count    INTEGER NOT NULL DEFAULT 0,
+          last_used_at INTEGER,
+          sort_order   INTEGER NOT NULL DEFAULT 0,
+          created_at   INTEGER NOT NULL,
+          updated_at   INTEGER NOT NULL
+        );
+        INSERT INTO items_v5 SELECT id, kind, folder_id, title, body, description, language,
+          is_favorite, use_count, last_used_at, sort_order, created_at, updated_at FROM items;
+        DROP TABLE items;
+        ALTER TABLE items_v5 RENAME TO items;
+        CREATE INDEX items_folder ON items(folder_id);
+
+        CREATE TABLE prompts (
+          item_id       TEXT PRIMARY KEY REFERENCES items(id) ON DELETE CASCADE,
+          connection_id TEXT,
+          model         TEXT NOT NULL DEFAULT '',
+          effort        TEXT NOT NULL DEFAULT '',
+          new_chat      INTEGER NOT NULL DEFAULT 0,
+          steps         TEXT NOT NULL
+        );
+      `)
+    }
   }
 ]
 

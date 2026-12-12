@@ -2,8 +2,11 @@ import { randomBytes } from 'node:crypto'
 import type { Db } from '../db/connection'
 import { UserFacingError } from '../errors'
 import {
+  defaultPromptSettings,
   defaultTagColor,
   folderInputSchema,
+  promptBody,
+  promptSettingsSchema,
   itemInputSchema,
   labelInputSchema,
   searchRequestSchema,
@@ -16,6 +19,7 @@ import {
   type ItemSummary,
   type Label,
   type LibrarySnapshot,
+  type PromptSettings,
   type ScriptLanguage,
   type SearchRequest,
   type Tag
@@ -98,6 +102,35 @@ interface ServerRow {
   default_dir: string
   startup_command: string
   secret_id: string | null
+}
+
+interface PromptRow {
+  item_id: string
+  connection_id: string | null
+  model: string
+  effort: string
+  new_chat: number
+  steps: string
+}
+
+function promptSettings(row: PromptRow | undefined, body: string): PromptSettings {
+  if (!row) return defaultPromptSettings(body)
+  let steps: unknown
+  try {
+    steps = JSON.parse(row.steps)
+  } catch {
+    steps = null
+  }
+  const parsed = promptSettingsSchema.safeParse({
+    connectionId: row.connection_id,
+    model: row.model,
+    effort: row.effort,
+    newChat: row.new_chat === 1,
+    steps
+  })
+  return parsed.success
+    ? parsed.data
+    : { ...defaultPromptSettings(body), connectionId: row.connection_id }
 }
 
 function serverSettings(row: ServerRow): ServerSettings {
@@ -218,8 +251,36 @@ export class LibraryRepository {
       description: row.description,
       lastUsedAt: row.last_used_at,
       createdAt: row.created_at,
-      updatedAt: row.updated_at
+      updatedAt: row.updated_at,
+      ...(row.kind === 'prompt' ? { prompt: this.promptSettings(row.id, row.body) } : {})
     }
+  }
+
+  /** A prompt's steps and model choice. */
+  promptSettings(id: string, body: string): PromptSettings {
+    return promptSettings(
+      this.db.prepare('SELECT * FROM prompts WHERE item_id = ?').get(id) as PromptRow | undefined,
+      body
+    )
+  }
+
+  private writePromptRow(id: string, settings: PromptSettings): void {
+    this.db
+      .prepare(
+        `INSERT INTO prompts (item_id, connection_id, model, effort, new_chat, steps)
+         VALUES (?, ?, ?, ?, ?, ?)
+         ON CONFLICT(item_id) DO UPDATE SET connection_id = excluded.connection_id,
+           model = excluded.model, effort = excluded.effort, new_chat = excluded.new_chat,
+           steps = excluded.steps`
+      )
+      .run(
+        id,
+        settings.connectionId,
+        settings.model,
+        settings.effort,
+        settings.newChat ? 1 : 0,
+        JSON.stringify(settings.steps.map((s) => ({ text: s.text, pause: s.pause })))
+      )
   }
 
   private summaries(rows: ItemRow[]): ItemSummary[] {
@@ -238,6 +299,16 @@ export class LibraryRepository {
     }[]) {
       tagMap.set(r.item_id, [...(tagMap.get(r.item_id) ?? []), r.tag_id])
     }
+    const stepCounts = new Map<string, number>()
+    if (rows.some((r) => r.kind === 'prompt')) {
+      for (const r of this.db
+        .prepare(
+          'SELECT item_id, json_array_length(steps) AS n FROM prompts WHERE json_valid(steps)'
+        )
+        .all() as { item_id: string; n: number }[]) {
+        stepCounts.set(r.item_id, r.n)
+      }
+    }
     return rows.map((r) => ({
       id: r.id,
       kind: r.kind,
@@ -250,7 +321,8 @@ export class LibraryRepository {
       useCount: r.use_count,
       labelIds: labelMap.get(r.id) ?? [],
       tagIds: tagMap.get(r.id) ?? [],
-      sortOrder: r.sort_order
+      sortOrder: r.sort_order,
+      steps: r.kind === 'prompt' ? (stepCounts.get(r.id) ?? 1) : 0
     }))
   }
 
@@ -324,6 +396,15 @@ export class LibraryRepository {
         throw new LibraryError('Servers are saved with the server editor')
       }
       const language = data.kind === 'script' ? data.language : null
+      let prompt: PromptSettings | null = null
+      if (data.kind === 'prompt') {
+        const settings = data.prompt ?? defaultPromptSettings(data.body)
+        // Empty steps are dropped; the body becomes the steps' text.
+        const steps = settings.steps.filter((s) => s.text.trim() !== '')
+        if (steps.length === 0) throw new LibraryError('A prompt needs some text')
+        prompt = { ...settings, steps }
+        data.body = promptBody(steps)
+      }
       if (exists) {
         this.db
           .prepare(
@@ -362,6 +443,8 @@ export class LibraryRepository {
           )
       }
 
+      if (prompt) this.writePromptRow(id, prompt)
+      else this.db.prepare('DELETE FROM prompts WHERE item_id = ?').run(id)
       this.setLabelsAndTags(id, data.labelIds, data.tagNames)
       this.pruneUnusedTags()
       this.reindex(id)
@@ -630,7 +713,8 @@ export class LibraryRepository {
         tags: summary.tagIds.map((id) => tagNames.get(id)?.name).filter((n) => !!n),
         createdAt: row.created_at,
         updatedAt: row.updated_at,
-        ...(row.kind === 'server' ? this.exportServerFields(row.id, exportedIds) : {})
+        ...(row.kind === 'server' ? this.exportServerFields(row.id, exportedIds) : {}),
+        ...(row.kind === 'prompt' ? { prompt: this.promptSettings(row.id, row.body) } : {})
       }
     }) as LibraryFile['items']
 
@@ -782,6 +866,11 @@ export class LibraryRepository {
                 pendingJumps.push([existing.id, item.server.jumpServerId])
                 if (item.forwards) this.replaceForwards(existing.id, item.forwards)
               }
+              if (item.kind === 'prompt' && item.prompt) {
+                this.writePromptRow(existing.id, item.prompt)
+              } else {
+                this.db.prepare('DELETE FROM prompts WHERE item_id = ?').run(existing.id)
+              }
               this.reindex(existing.id)
               summary.itemsUpdated++
             } else {
@@ -817,6 +906,7 @@ export class LibraryRepository {
           pendingJumps.push([id, item.server.jumpServerId])
           if (item.forwards) this.replaceForwards(id, item.forwards)
         }
+        if (item.kind === 'prompt' && item.prompt) this.writePromptRow(id, item.prompt)
         idMap.set(item.id, id)
         this.reindex(id)
         summary.itemsAdded++
@@ -866,6 +956,12 @@ export class LibraryRepository {
       const a = current ? { ...serverSettings(current), jumpServerId: null } : null
       const b = { ...item.server, jumpServerId: null }
       if (JSON.stringify(a) !== JSON.stringify(b)) return true
+    }
+    if (row.kind === 'prompt' && item.prompt) {
+      const current = this.promptSettings(row.id, row.body)
+      if (JSON.stringify(current) !== JSON.stringify(promptSettingsSchema.parse(item.prompt))) {
+        return true
+      }
     }
     const names = (sql: string) =>
       (this.db.prepare(sql).all(row.id) as { name: string }[])

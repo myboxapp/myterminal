@@ -263,7 +263,14 @@ function endChat(chatId: string): boolean {
 
 async function send(
   contents: WebContents,
-  request: { chatId: string; connectionId: string; text: string; resume: string | null }
+  request: {
+    chatId: string
+    connectionId: string
+    text: string
+    resume: string | null
+    model?: string
+    effort?: string
+  }
 ): Promise<void> {
   const connection = store.connection(request.connectionId)
   if (!connection) throw new UserFacingError('That AI connection no longer exists.')
@@ -329,8 +336,8 @@ async function send(
     try {
       await agent.turn({
         executable,
-        model: connection.model,
-        effort: connection.effort,
+        model: request.model || connection.model,
+        effort: request.model || request.effort ? (request.effort ?? '') : connection.effort,
         cwd: homedir(),
         text: request.text,
         resume,

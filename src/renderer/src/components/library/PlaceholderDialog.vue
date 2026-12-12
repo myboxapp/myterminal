@@ -23,19 +23,23 @@ const changed = computed(
 function resetToDefaults(): void {
   if (!request) return
   values.value = Object.fromEntries(request.placeholders.map((p) => [p.name, p.defaultValue]))
+  // The Reset button disables itself; keep focus (and Esc / Enter) in the form.
+  focusFirst()
+}
+
+function focusFirst(): void {
+  const first = form.value?.querySelector<HTMLInputElement | HTMLSelectElement>(
+    '[data-placeholder]'
+  )
+  first?.focus()
+  if (first instanceof HTMLInputElement) first.select()
 }
 
 function done(ok: boolean): void {
   request?.resolve(ok ? { ...values.value } : null)
 }
 
-onMounted(() => {
-  const first = form.value?.querySelector<HTMLInputElement | HTMLSelectElement>(
-    '[data-placeholder]'
-  )
-  first?.focus()
-  if (first instanceof HTMLInputElement) first.select()
-})
+onMounted(focusFirst)
 </script>
 
 <template>

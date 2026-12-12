@@ -9,6 +9,7 @@ import {
   type ItemSummary,
   type Label,
   type LibrarySnapshot,
+  type PromptSettings,
   type ScriptLanguage,
   type Tag
 } from '@shared/library'
@@ -22,6 +23,7 @@ import {
 } from '@shared/placeholders'
 import type { IpcResponse, IpcResult } from '@shared/ipc-contract'
 import type { ExportFormat, ImportMode, ImportSummary } from '@shared/exchange'
+import { useAiStore } from './ai'
 import { useSshStore } from './ssh'
 import { useWorkspaceStore } from './workspaces'
 
@@ -40,6 +42,8 @@ export interface ItemDraft {
   isFavorite: boolean
   labelIds: string[]
   tagNames: string[]
+  /** For kind "prompt". */
+  prompt?: PromptSettings
 }
 
 export interface PlaceholderRequest {
@@ -352,7 +356,8 @@ export const useLibraryStore = defineStore('library', () => {
       language: item.language,
       isFavorite: item.isFavorite,
       labelIds: [...item.labelIds],
-      tagNames
+      tagNames,
+      ...(item.prompt ? { prompt: item.prompt } : {})
     }
   }
 
@@ -369,7 +374,8 @@ export const useLibraryStore = defineStore('library', () => {
     const saved = unwrap(
       await window.api.library.saveItem({
         ...input,
-        language: input.kind === 'script' ? input.language : null
+        language: input.kind === 'script' ? input.language : null,
+        prompt: input.kind === 'prompt' ? input.prompt : undefined
       })
     )
     if (!saved) return false
@@ -635,6 +641,20 @@ export const useLibraryStore = defineStore('library', () => {
   async function resolveVariables(
     item: Pick<Item, 'id' | 'title' | 'body'>
   ): Promise<ResolvedText | null> {
+    const answers = await askVariables(item)
+    if (!answers) return null
+    const { values, builtins } = answers
+    return {
+      text: fillPlaceholders(item.body, values, { builtins }),
+      display: fillPlaceholders(item.body, values, { builtins, maskSecrets: true })
+    }
+  }
+
+  /** Built-in values, and the form's answers for the rest. Null when cancelled. */
+  async function askVariables(item: Pick<Item, 'id' | 'title' | 'body'>): Promise<{
+    values: Record<string, string>
+    builtins: Partial<Record<BuiltinVariable, string>>
+  } | null> {
     const builtins = await builtinValues(item.body)
     const placeholders = findPlaceholders(item.body)
     let values: Record<string, string> = {}
@@ -643,10 +663,35 @@ export const useLibraryStore = defineStore('library', () => {
       if (!answered) return null
       values = answered
     }
-    return {
-      text: fillPlaceholders(item.body, values, { builtins }),
-      display: fillPlaceholders(item.body, values, { builtins, maskSecrets: true })
+    return { values, builtins }
+  }
+
+  /**
+   * Sends a saved AI prompt or workflow to the AI sidebar. Variables are asked
+   * for once, for all steps.
+   */
+  async function runPrompt(item: Item, options: { newChat?: boolean } = {}): Promise<void> {
+    const settings = item.prompt ?? {
+      connectionId: null,
+      model: '',
+      effort: '',
+      newChat: false,
+      steps: [{ text: item.body, pause: false }]
     }
+    const answers = await askVariables(item)
+    if (!answers) return
+    void window.api.library.markUsed(item.id)
+    await useAiStore().runPrompt({
+      title: item.title,
+      connectionId: settings.connectionId,
+      model: settings.model,
+      effort: settings.effort,
+      newChat: options.newChat ?? settings.newChat,
+      steps: settings.steps.map((step) => ({
+        text: fillPlaceholders(step.text, answers.values, { builtins: answers.builtins }),
+        pause: step.pause
+      }))
+    })
   }
 
   function isDangerous(item: Pick<ItemSummary, 'labelIds'>): boolean {
@@ -667,6 +712,14 @@ export const useLibraryStore = defineStore('library', () => {
     }
     const item = await getItem(id)
     if (!item) return
+    if (item.kind === 'prompt') {
+      // Prompts go to the AI sidebar. "New tab" starts a new chat.
+      if (mode === 'paste') {
+        const filled = await resolveVariables(item)
+        if (filled) useAiStore().draftText(filled.text)
+      } else await runPrompt(item, mode === 'newTab' ? { newChat: true } : {})
+      return
+    }
     const resolved: Exclude<RunMode, 'auto'> =
       mode !== 'auto'
         ? mode
@@ -737,24 +790,35 @@ export const useLibraryStore = defineStore('library', () => {
   function itemMenu(item: ItemSummary, x: number, y: number): void {
     const ssh = useSshStore()
     const actions: MenuEntry[] =
-      item.kind === 'server'
+      item.kind === 'prompt'
         ? [
-            { label: 'Connect', hint: 'Enter', action: () => ssh.connect(item.id) },
-            { label: 'Copy address', action: () => void copyItem(item.id) }
-          ]
-        : [
             {
-              label: 'Run in current tab',
+              label: item.steps > 1 ? 'Run workflow in AI chat' : 'Send to AI chat',
               hint: 'Enter',
               action: () => void runItem(item.id, 'run')
             },
-            { label: 'Paste without running', action: () => void runItem(item.id, 'paste') },
-            { label: 'Run in new tab', action: () => void runItem(item.id, 'newTab') },
-            ...(item.kind !== 'snippet' && ssh.servers().length
-              ? [{ label: 'Run on servers...', action: () => void ssh.openRunOnServers(item.id) }]
-              : []),
+            { label: 'Run in a new AI chat', action: () => void runItem(item.id, 'newTab') },
+            { label: 'Put in the AI message box', action: () => void runItem(item.id, 'paste') },
             { label: 'Copy to clipboard', action: () => void copyItem(item.id) }
           ]
+        : item.kind === 'server'
+          ? [
+              { label: 'Connect', hint: 'Enter', action: () => ssh.connect(item.id) },
+              { label: 'Copy address', action: () => void copyItem(item.id) }
+            ]
+          : [
+              {
+                label: 'Run in current tab',
+                hint: 'Enter',
+                action: () => void runItem(item.id, 'run')
+              },
+              { label: 'Paste without running', action: () => void runItem(item.id, 'paste') },
+              { label: 'Run in new tab', action: () => void runItem(item.id, 'newTab') },
+              ...(item.kind !== 'snippet' && ssh.servers().length
+                ? [{ label: 'Run on servers...', action: () => void ssh.openRunOnServers(item.id) }]
+                : []),
+              { label: 'Copy to clipboard', action: () => void copyItem(item.id) }
+            ]
     openMenu(x, y, [
       ...actions,
       { separator: true, label: '' },
@@ -871,6 +935,7 @@ export const useLibraryStore = defineStore('library', () => {
     revealFolder,
     askPlaceholders,
     resolveVariables,
+    runPrompt,
     confirmRun
   }
 })

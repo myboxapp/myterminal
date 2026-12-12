@@ -2,25 +2,102 @@
 import {
   Ban,
   Bot,
+  BookmarkPlus,
   Check,
   ChevronRight,
   CircleCheck,
   CircleX,
   LoaderCircle,
   LogIn,
+  Pencil,
   Plus,
   RefreshCw,
   SendHorizontal,
   Settings,
+  Sparkles,
   Square,
   SquareTerminal,
+  Workflow,
   X
 } from '@lucide/vue'
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useAiStore, type ChatEntry } from '../../stores/ai'
+import { useLibraryStore } from '../../stores/library'
 import AiMarkdown from './AiMarkdown.vue'
 
 const ai = useAiStore()
+const library = useLibraryStore()
+const promptsOpen = ref(false)
+const promptFilter = ref('')
+const promptFilterInput = ref<HTMLInputElement | null>(null)
+
+/** Saved prompts and workflows, favourites and most used first. */
+const prompts = computed(() => {
+  const words = promptFilter.value.toLowerCase().split(/\s+/).filter(Boolean)
+  return library.items
+    .filter((i) => i.kind === 'prompt')
+    .filter((i) => {
+      const hay = `${i.title} ${i.preview}`.toLowerCase()
+      return words.every((w) => hay.includes(w))
+    })
+    .sort(
+      (a, b) =>
+        Number(b.isFavorite) - Number(a.isFavorite) ||
+        b.useCount - a.useCount ||
+        a.title.localeCompare(b.title)
+    )
+})
+
+function togglePrompts(): void {
+  promptsOpen.value = !promptsOpen.value
+  promptFilter.value = ''
+  if (promptsOpen.value) void nextTick(() => promptFilterInput.value?.focus())
+}
+
+function runSaved(id: string): void {
+  promptsOpen.value = false
+  void library.runItem(id)
+}
+
+function editSaved(id: string): void {
+  promptsOpen.value = false
+  void library.editItem(id)
+}
+
+function onPromptKey(event: KeyboardEvent): void {
+  if (event.key === 'Escape') promptsOpen.value = false
+  else if (event.key === 'Enter' && prompts.value[0]) runSaved(prompts.value[0].id)
+  else return
+  event.preventDefault()
+  event.stopPropagation()
+}
+
+/** Opens the item editor with the message box text as a new prompt. */
+function saveDraftAsPrompt(): void {
+  promptsOpen.value = false
+  const text = ai.draft.trim()
+  const firstLine = text.split(/\r?\n/)[0] ?? ''
+  library.newItem({
+    kind: 'prompt',
+    title: firstLine.slice(0, 60),
+    body: text,
+    prompt: {
+      connectionId: null,
+      model: '',
+      effort: '',
+      newChat: false,
+      steps: [{ text, pause: false }]
+    }
+  })
+}
+
+const WORKFLOW_STATUS = {
+  running: 'Running',
+  paused: 'Waiting for you',
+  done: 'Finished',
+  stopped: 'Stopped',
+  failed: 'Stopped after an error'
+}
 const list = ref<HTMLElement | null>(null)
 const input = ref<HTMLTextAreaElement | null>(null)
 const expanded = ref(new Set<string>())
@@ -108,6 +185,11 @@ const state = computed(() => {
   return parts.join(' · ')
 })
 
+watch(
+  () => ai.focusRequest,
+  () => void nextTick(() => input.value?.focus())
+)
+
 onMounted(() => {
   scrollDown()
   input.value?.focus()
@@ -129,6 +211,15 @@ onMounted(() => {
           {{ c.name }}{{ ai.isInstalled(c) === false ? ' (not installed)' : '' }}
         </option>
       </select>
+      <button
+        class="mt-icon-btn"
+        :class="{ 'mt-icon-btn--on': promptsOpen }"
+        title="Saved prompts and workflows"
+        data-testid="ai-prompts"
+        @click="togglePrompts"
+      >
+        <Sparkles :size="14" />
+      </button>
       <button class="mt-icon-btn" title="New chat" data-testid="ai-new-chat" @click="ai.newChat()">
         <Plus :size="15" />
       </button>
@@ -144,6 +235,44 @@ onMounted(() => {
         <X :size="14" />
       </button>
     </header>
+    <div v-if="promptsOpen" class="prompts" data-testid="ai-prompt-list">
+      <input
+        ref="promptFilterInput"
+        v-model="promptFilter"
+        class="mt-input prompts__filter"
+        placeholder="Find a saved prompt..."
+        spellcheck="false"
+        @keydown="onPromptKey"
+      />
+      <ul class="prompts__list">
+        <li v-for="p in prompts" :key="p.id" class="prompts__item">
+          <button
+            class="prompts__run"
+            :title="p.preview"
+            data-testid="ai-prompt-item"
+            @click="runSaved(p.id)"
+          >
+            <Workflow v-if="p.steps > 1" :size="13" class="prompts__icon" />
+            <Sparkles v-else :size="13" class="prompts__icon" />
+            <span class="ellipsis">{{ p.title }}</span>
+            <span v-if="p.steps > 1" class="prompts__steps">{{ p.steps }} steps</span>
+          </button>
+          <button class="mt-icon-btn" title="Edit" @click="editSaved(p.id)">
+            <Pencil :size="12" />
+          </button>
+        </li>
+        <li v-if="!prompts.length" class="prompts__empty">
+          {{
+            promptFilter
+              ? 'No saved prompt matches.'
+              : 'No saved prompts yet. Type a message below and press the bookmark button, or add one in the library.'
+          }}
+        </li>
+      </ul>
+      <button class="mt-btn prompts__new" @click="saveDraftAsPrompt">
+        <Plus :size="12" /> New prompt or workflow
+      </button>
+    </div>
     <div v-if="ai.connection" class="opts">
       <select
         class="mt-select opt"
@@ -224,6 +353,39 @@ onMounted(() => {
         </div>
         <div v-else-if="entry.kind === 'error'" class="msg msg--error" role="alert">
           {{ entry.text }}
+        </div>
+        <div
+          v-else-if="entry.kind === 'workflow'"
+          class="flow"
+          :data-status="entry.status"
+          data-testid="ai-workflow"
+        >
+          <div class="flow__row">
+            <Workflow :size="13" />
+            <span class="flow__title ellipsis">{{ entry.title }}</span>
+            <span class="flow__state">
+              {{ WORKFLOW_STATUS[entry.status] }} · {{ entry.index }}/{{ entry.total }}
+            </span>
+          </div>
+          <template v-if="entry.status === 'paused'">
+            <p class="flow__next">Next: {{ entry.next }}</p>
+            <div class="approve">
+              <button
+                class="mt-btn mt-btn--primary"
+                data-testid="ai-workflow-continue"
+                @click="ai.continueWorkflow(true)"
+              >
+                Continue
+              </button>
+              <button
+                class="mt-btn"
+                data-testid="ai-workflow-stop"
+                @click="ai.continueWorkflow(false)"
+              >
+                Stop workflow
+              </button>
+            </div>
+          </template>
         </div>
         <div v-else-if="entry.kind === 'activity'" class="activity" :data-status="entry.status">
           <LoaderCircle v-if="entry.status === 'running'" :size="12" class="spin" />
@@ -306,6 +468,16 @@ onMounted(() => {
         data-testid="ai-input"
         @keydown="onKeydown"
       />
+      <button
+        type="button"
+        class="mt-icon-btn save"
+        title="Save this message as a prompt"
+        :disabled="!ai.draft.trim()"
+        data-testid="ai-save-prompt"
+        @click="saveDraftAsPrompt"
+      >
+        <BookmarkPlus :size="14" />
+      </button>
       <button
         v-if="ai.busy"
         type="button"
@@ -596,5 +768,115 @@ onMounted(() => {
 .send:disabled {
   color: var(--text-muted);
   cursor: default;
+}
+.save {
+  position: absolute;
+  right: 16px;
+  bottom: 44px;
+}
+.save:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.prompts {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 50%;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg);
+}
+.prompts__filter {
+  padding: 4px 8px;
+  font-size: 12px;
+}
+.prompts__list {
+  flex: 1;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+.prompts__item {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.prompts__run {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 4px 6px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+.prompts__run:hover {
+  background: var(--accent-soft);
+}
+.prompts__icon {
+  flex: 0 0 auto;
+  color: var(--badge-amber);
+}
+.prompts__steps {
+  margin-left: auto;
+  color: var(--text-muted);
+  font-size: 11px;
+  white-space: nowrap;
+}
+.prompts__empty {
+  padding: 4px 6px;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+.prompts__new {
+  display: inline-flex;
+  align-self: flex-start;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 10px;
+  font-size: 12px;
+}
+.flow {
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--badge-amber);
+  border-radius: 6px;
+  font-size: 12px;
+}
+.flow[data-status='paused'] {
+  border-color: var(--accent);
+}
+.flow[data-status='failed'],
+.flow[data-status='stopped'] {
+  opacity: 0.75;
+}
+.flow__row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.flow__title {
+  font-weight: 600;
+}
+.flow__state {
+  margin-left: auto;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+.flow__next {
+  margin: 6px 0 0;
+  color: var(--text-muted);
+  white-space: pre-wrap;
+  max-height: 80px;
+  overflow: hidden;
 }
 </style>

@@ -237,7 +237,7 @@ export const useSshStore = defineStore('ssh', () => {
   async function openRunOnServers(itemId: string): Promise<void> {
     const library = useLibraryStore()
     const item = await library.getItem(itemId)
-    if (!item || item.kind === 'server') return
+    if (!item || item.kind === 'server' || item.kind === 'prompt') return
     if (remoteCommandFor(item.kind, item.body, item.language) === null) {
       library.showNotice(`${item.language} scripts can't run over SSH. Use bash, sh or zsh.`)
       return
