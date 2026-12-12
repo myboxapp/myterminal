@@ -15,7 +15,7 @@ Save commands, snippets and scripts in folders and find them again fast.
 - **Commands** run in the current tab, **snippets** are pasted without pressing Enter, and **scripts** run in a new tab of their shell (PowerShell, cmd, bash, sh or zsh).
 - **Labels** (prod, staging, dev, dangerous, or your own) and optional **tags** show as coloured badges. Items labelled `dangerous` ask before they run.
 - **Search** the sidebar (Ctrl+Shift+L) or the command palette (Ctrl+Shift+P). Filters: `label:prod`, `tag:docker`, `type:script`, `is:fav`. Results rank by match, favourites and how often you use an item.
-- **Placeholders:** `ssh {{user:root}}@{{host}}` asks for `user` and `host` when you run it, and remembers the last values.
+- **Variables:** `ssh {{user:root}}@{{host}}` asks for `user` and `host` when you run it, and remembers the last values. `{{env|dev|prod}}` picks from a list, `{{*token}}` is a secret (masked, never saved), `{{@date}}`, `{{@time}}`, `{{@clipboard}}` and `{{@selection}}` fill themselves in, and `{{{{` is a literal `{{`. The item editor lists an item's variables so you can rename them or change their type and default.
 - Select text in a terminal and press **Ctrl+Shift+S** to save it. Right-click an item for run, paste, new tab, copy, edit, duplicate, favourite and delete. Drag items and folders to move them.
 
 ### Import and export
@@ -129,7 +129,7 @@ Plain Ctrl+letter keys always go to the shell. Right-click copies the selection 
 - Local shells: cmd and PowerShell on Windows; bash, sh and zsh on Linux
 - SSH with key files, ssh-agent or password; jump hosts; SFTP panel; saved port forwards
 - Library of commands, snippets, scripts and servers with folders, coloured labels and optional tags
-- Full-text search, `{{placeholders}}`, and bookmark-style export and import
+- Full-text search, `{{variables}}`, and bookmark-style export and import
 - Master password with an encrypted SQLite database
 
 ## Roadmap

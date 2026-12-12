@@ -185,6 +185,87 @@ test('saves a command to the library, finds it and runs it with placeholders', a
   await expect(page.getByTestId('placeholder-dialog')).toBeHidden()
 })
 
+test('edits variables in the editor and fills lists, secrets and built-ins', async () => {
+  await page.getByTestId('library-new-item').click()
+  const editor = page.getByTestId('item-editor')
+  await page.getByTestId('item-title').fill('Vars')
+  const body = page.getByTestId('item-body')
+  await body.fill('echo v-{{env}}-')
+  // "+ Variable" adds {{name}} at the caret with the name selected, ready to type over.
+  await body.press('End')
+  await page.getByTestId('item-add-variable').click()
+  await page.keyboard.type('pw')
+  await body.press('End')
+  await body.pressSequentially('-')
+  await page.getByTestId('item-add-builtin').selectOption('date')
+  await expect(body).toHaveValue('echo v-{{env}}-{{pw}}-{{@date}}')
+
+  // The table edits the tokens in the body.
+  const vars = page.getByTestId('item-variables')
+  await vars.locator('[data-variable="env"] [data-field="type"]').selectOption('choice')
+  const choices = vars.locator('[data-variable="env"] [data-field="choices"]')
+  await choices.fill('dev | prod')
+  await choices.press('Enter')
+  await vars.locator('[data-variable="pw"] [data-field="type"]').selectOption('secret')
+  await expect(body).toHaveValue('echo v-{{env|dev|prod}}-{{*pw}}-{{@date}}')
+  await expect(vars).toContainText('Filled in automatically: @date')
+  await page.getByTestId('item-save').click()
+  await expect(editor).toBeHidden()
+
+  const item = page.locator('[data-item-title="Vars"]')
+  await expect(item.getByTestId('item-has-variables')).toBeVisible()
+
+  // Run: pick from the list, type a secret, the preview masks it and fills the date.
+  await item.dblclick()
+  const dialog = page.getByTestId('placeholder-dialog')
+  await expect(page.locator('select[data-placeholder="env"]')).toHaveValue('dev')
+  await page.locator('select[data-placeholder="env"]').selectOption('prod')
+  await expect(page.locator('input[data-placeholder="pw"]')).toHaveAttribute('type', 'password')
+  await page.locator('input[data-placeholder="pw"]').fill('s3cret')
+  const today = await page.evaluate(() => {
+    const d = new Date()
+    const pad = (n: number) => String(n).padStart(2, '0')
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+  })
+  await expect(page.getByTestId('placeholder-preview')).toHaveText(`echo v-prod-••••••-${today}`)
+  await page.getByTestId('placeholder-ok').click()
+  await expect(dialog).toBeHidden()
+  await expect.poll(buffer, { timeout: 20_000 }).toContain(`v-prod-s3cret-${today}`)
+
+  // Next time the list choice is remembered, the secret is not; Reset goes back to defaults.
+  await item.dblclick()
+  await expect(page.locator('select[data-placeholder="env"]')).toHaveValue('prod')
+  await expect(page.locator('input[data-placeholder="pw"]')).toHaveValue('')
+  await page.getByTestId('placeholder-reset').click()
+  await expect(page.locator('select[data-placeholder="env"]')).toHaveValue('dev')
+  await page.keyboard.press('Escape')
+  await expect(dialog).toBeHidden()
+  const remembered = await page.evaluate(() =>
+    localStorage.getItem('shellcraft.library.placeholderValues')
+  )
+  expect(remembered).toContain('prod')
+  expect(remembered).not.toContain('s3cret')
+})
+
+test('shows filled values, with secrets masked, when confirming a dangerous item', async () => {
+  await page.getByTestId('library-new-item').click()
+  const editor = page.getByTestId('item-editor')
+  await page.getByTestId('item-title').fill('Risky vars')
+  await page.getByTestId('item-body').fill('echo rv-{{target:tmp}}-{{*key}}')
+  await editor.locator('[data-badge="dangerous"]').click()
+  await page.getByTestId('item-save').click()
+
+  await page.locator('[data-item-title="Risky vars"]').dblclick()
+  await page.locator('[data-placeholder="target"]').fill('db')
+  await page.locator('[data-placeholder="key"]').fill('k3y')
+  await page.locator('[data-placeholder="key"]').press('Enter')
+  const confirm = page.getByRole('alertdialog')
+  await expect(confirm).toContainText('echo rv-db-••••••')
+  await expect(confirm).not.toContainText('k3y')
+  await page.getByTestId('confirm-ok').click()
+  await expect.poll(buffer, { timeout: 20_000 }).toMatch(/^rv-db-k3y$/m)
+})
+
 test('asks before running an item labelled dangerous', async () => {
   await page.getByTestId('library-new-item').click()
   const editor = page.getByTestId('item-editor')

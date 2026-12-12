@@ -12,7 +12,14 @@ import {
   type ScriptLanguage,
   type Tag
 } from '@shared/library'
-import { fillPlaceholders, findPlaceholders, type Placeholder } from '@shared/placeholders'
+import {
+  fillPlaceholders,
+  findBuiltins,
+  findPlaceholders,
+  timeBuiltins,
+  type BuiltinVariable,
+  type Placeholder
+} from '@shared/placeholders'
 import type { IpcResponse, IpcResult } from '@shared/ipc-contract'
 import type { ExportFormat, ImportMode, ImportSummary } from '@shared/exchange'
 import { useSshStore } from './ssh'
@@ -40,7 +47,17 @@ export interface PlaceholderRequest {
   placeholders: Placeholder[]
   initial: Record<string, string>
   body: string
+  /** Built-in values already worked out, for the preview. */
+  builtins: Partial<Record<BuiltinVariable, string>>
   resolve: (values: Record<string, string> | null) => void
+}
+
+/** An item's text with its variables filled in. */
+export interface ResolvedText {
+  /** What runs. */
+  text: string
+  /** The same with secrets masked, for confirmations. */
+  display: string
 }
 
 export interface PromptRequest {
@@ -547,28 +564,89 @@ export const useLibraryStore = defineStore('library', () => {
 
   // ---- running -----------------------------------------------------------------
 
-  function askPlaceholders(item: Item, placeholders: Placeholder[]) {
-    const remembered = loadJson<Record<string, Record<string, string>>>(PLACEHOLDER_KEY, {})
-    const last = remembered[item.id] ?? {}
-    const initial = Object.fromEntries(
-      placeholders.map((p) => [p.name, last[p.name] ?? p.defaultValue])
+  function rememberedValues(): Record<string, Record<string, string>> {
+    return loadJson<Record<string, Record<string, string>>>(PLACEHOLDER_KEY, {})
+  }
+
+  /** The values to start the form with: last used (if still valid), else defaults. */
+  function initialValues(itemId: string, placeholders: Placeholder[]): Record<string, string> {
+    const last = rememberedValues()[itemId] ?? {}
+    return Object.fromEntries(
+      placeholders.map((p) => {
+        const previous = Object.hasOwn(last, p.name) ? last[p.name] : undefined
+        const usable =
+          previous !== undefined &&
+          p.type !== 'secret' &&
+          (p.type !== 'choice' || p.choices.includes(previous))
+        return [p.name, usable ? previous : p.defaultValue]
+      })
     )
+  }
+
+  function askPlaceholders(
+    item: Pick<Item, 'id' | 'title' | 'body'>,
+    placeholders: Placeholder[],
+    builtins: Partial<Record<BuiltinVariable, string>> = {}
+  ) {
     return new Promise<Record<string, string> | null>((resolve) => {
+      placeholderRequest.value?.resolve(null)
       placeholderRequest.value = {
         title: item.title,
         placeholders,
-        initial,
+        initial: initialValues(item.id, placeholders),
         body: item.body,
+        builtins,
         resolve: (values) => {
           placeholderRequest.value = null
           if (values) {
-            remembered[item.id] = values
+            // Secrets are never written to disk.
+            const secret = new Set(
+              placeholders.filter((p) => p.type === 'secret').map((p) => p.name)
+            )
+            const remembered = rememberedValues()
+            remembered[item.id] = Object.fromEntries(
+              Object.entries(values).filter(([name]) => !secret.has(name))
+            )
             localStorage.setItem(PLACEHOLDER_KEY, JSON.stringify(remembered))
           }
           resolve(values)
         }
       }
     })
+  }
+
+  /** Works out the built-in values a body uses. */
+  async function builtinValues(body: string): Promise<Partial<Record<BuiltinVariable, string>>> {
+    const used = findBuiltins(body)
+    if (used.length === 0) return {}
+    const values: Partial<Record<BuiltinVariable, string>> = { ...timeBuiltins(new Date()) }
+    if (used.includes('selection')) values.selection = useWorkspaceStore().currentSelection()
+    if (used.includes('clipboard')) {
+      const result = await window.api.clipboard.readText()
+      values.clipboard = result.ok ? result.data.text : ''
+    }
+    return values
+  }
+
+  /**
+   * Fills an item's variables: built-ins automatically, the rest from a form.
+   * Null when the person cancels.
+   */
+  async function resolveVariables(
+    item: Pick<Item, 'id' | 'title' | 'body'>
+  ): Promise<ResolvedText | null> {
+    const builtins = await builtinValues(item.body)
+    const placeholders = findPlaceholders(item.body)
+    let values: Record<string, string> = {}
+    if (placeholders.length > 0) {
+      const answered = await askPlaceholders(item, placeholders, builtins)
+      if (!answered) return null
+      values = answered
+    }
+    return {
+      text: fillPlaceholders(item.body, values, { builtins }),
+      display: fillPlaceholders(item.body, values, { builtins, maskSecrets: true })
+    }
   }
 
   function isDangerous(item: Pick<ItemSummary, 'labelIds'>): boolean {
@@ -598,18 +676,14 @@ export const useLibraryStore = defineStore('library', () => {
             ? 'newTab'
             : 'run'
 
-    let text = item.body
-    const placeholders = findPlaceholders(text)
-    if (placeholders.length > 0) {
-      const values = await askPlaceholders(item, placeholders)
-      if (!values) return
-      text = fillPlaceholders(text, values)
-    }
+    const filled = await resolveVariables(item)
+    if (!filled) return
+    const { text } = filled
 
     if (resolved !== 'paste' && isDangerous(item)) {
       const ok = await confirm(
         'Run dangerous item?',
-        `"${item.title}" is labelled ${DANGEROUS_LABEL}.\n\n${text}`,
+        `"${item.title}" is labelled ${DANGEROUS_LABEL}.\n\n${filled.display}`,
         'Run',
         true
       )
@@ -796,6 +870,7 @@ export const useLibraryStore = defineStore('library', () => {
     getItem,
     revealFolder,
     askPlaceholders,
+    resolveVariables,
     confirmRun
   }
 })

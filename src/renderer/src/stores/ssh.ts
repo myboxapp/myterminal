@@ -2,7 +2,6 @@ import { defineStore } from 'pinia'
 import { ref, shallowRef } from 'vue'
 import type { IpcResponse, IpcResult } from '@shared/ipc-contract'
 import type { ItemSummary } from '@shared/library'
-import { findPlaceholders, fillPlaceholders } from '@shared/placeholders'
 import {
   DEFAULT_SSH_PORT,
   parseQuickConnect,
@@ -255,20 +254,17 @@ export const useSshStore = defineStore('ssh', () => {
   /** Opens one tab per server, each running the item, in a new workspace. */
   async function runOnServers(request: RunOnServersRequest, serverIds: string[]): Promise<void> {
     const library = useLibraryStore()
-    let body = request.body
-    const placeholders = findPlaceholders(body)
-    if (placeholders.length) {
-      const item = await library.getItem(request.itemId)
-      if (!item) return
-      const values = await library.askPlaceholders(item, placeholders)
-      if (!values) return
-      body = fillPlaceholders(body, values)
-    }
-    const command = remoteCommandFor(request.kind, body, request.language)
+    const filled = await library.resolveVariables({
+      id: request.itemId,
+      title: request.title,
+      body: request.body
+    })
+    if (!filled) return
+    const command = remoteCommandFor(request.kind, filled.text, request.language)
     if (!command) return
     const chosen = servers().filter((s) => serverIds.includes(s.id))
     if (chosen.length === 0) return
-    const ok = await library.confirmRun(request.itemId, body, chosen.length)
+    const ok = await library.confirmRun(request.itemId, filled.display, chosen.length)
     if (!ok) return
     runRequest.value = null
     useWorkspaceStore().newSshWorkspace(

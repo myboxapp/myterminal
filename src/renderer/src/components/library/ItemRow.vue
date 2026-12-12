@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Braces, FileCode, Play, Server, SquareTerminal, Star } from '@lucide/vue'
+import { Braces, FileCode, Play, Server, SquareTerminal, Star, Variable } from '@lucide/vue'
 import { computed } from 'vue'
 import type { ItemSummary } from '@shared/library'
 import { useLibraryStore } from '../../stores/library'
@@ -29,7 +29,8 @@ const tooltip = computed(() => {
         : props.item.kind === 'server'
           ? 'Double-click to connect'
           : 'Double-click to run'
-  return `${props.item.preview}\n\n${action}. Right-click for more.`
+  const asks = props.item.variables.length ? `\nAsks for: ${props.item.variables.join(', ')}` : ''
+  return `${props.item.preview}${asks}\n\n${action}. Right-click for more.`
 })
 
 function onKey(event: KeyboardEvent): void {
@@ -73,6 +74,13 @@ function onDragStart(event: DragEvent): void {
           ><Star :size="11" fill="currentColor"
         /></span>
         {{ item.title }}
+        <span
+          v-if="item.variables.length"
+          class="item__vars"
+          :title="`Asks for: ${item.variables.join(', ')}`"
+          data-testid="item-has-variables"
+          ><Variable :size="11"
+        /></span>
       </span>
       <span v-if="showPath && item.folderId" class="item__path">
         {{ library.folderPath(item.folderId) }}
@@ -131,6 +139,12 @@ function onDragStart(event: DragEvent): void {
 }
 .item__icon[data-kind='server'] {
   color: var(--badge-teal);
+}
+.item__vars {
+  display: inline-flex;
+  margin-left: 4px;
+  vertical-align: -1px;
+  color: var(--text-muted);
 }
 .item__main {
   display: flex;
