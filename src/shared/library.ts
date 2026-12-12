@@ -58,6 +58,8 @@ export const itemSummarySchema = z.object({
   folderId: idSchema.nullable(),
   title: z.string(),
   preview: z.string(),
+  /** Names of the variables the body asks for (see `shared/placeholders.ts`). */
+  variables: z.array(z.string()).default([]),
   language: scriptLanguageSchema.nullable(),
   isFavorite: z.boolean(),
   useCount: z.number().int(),

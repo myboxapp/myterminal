@@ -8,13 +8,34 @@ const request = library.placeholderRequest
 const values = ref<Record<string, string>>({ ...(request?.initial ?? {}) })
 const form = ref<HTMLFormElement | null>(null)
 
-const preview = computed(() => (request ? fillPlaceholders(request.body, values.value) : ''))
+const preview = computed(() =>
+  request
+    ? fillPlaceholders(request.body, values.value, {
+        builtins: request.builtins,
+        maskSecrets: true
+      })
+    : ''
+)
+const changed = computed(
+  () => !!request && request.placeholders.some((p) => values.value[p.name] !== p.defaultValue)
+)
+
+function resetToDefaults(): void {
+  if (!request) return
+  values.value = Object.fromEntries(request.placeholders.map((p) => [p.name, p.defaultValue]))
+}
 
 function done(ok: boolean): void {
   request?.resolve(ok ? { ...values.value } : null)
 }
 
-onMounted(() => form.value?.querySelector<HTMLInputElement>('input')?.select())
+onMounted(() => {
+  const first = form.value?.querySelector<HTMLInputElement | HTMLSelectElement>(
+    '[data-placeholder]'
+  )
+  first?.focus()
+  if (first instanceof HTMLInputElement) first.select()
+})
 </script>
 
 <template>
@@ -23,31 +44,69 @@ onMounted(() => form.value?.querySelector<HTMLInputElement>('input')?.select())
       ref="form"
       class="mt-dialog"
       role="dialog"
-      aria-label="Fill in placeholders"
+      aria-label="Fill in variables"
       data-testid="placeholder-dialog"
       @submit.prevent="done(true)"
       @keydown.esc.stop="done(false)"
     >
       <h2>{{ request.title }}</h2>
       <label v-for="p in request.placeholders" :key="p.name" class="mt-field">
-        {{ p.name }}
+        <span class="name">
+          {{ p.name }}
+          <span v-if="p.type === 'secret'" class="kind">secret, not saved</span>
+        </span>
+        <select
+          v-if="p.type === 'choice' && p.choices.length"
+          v-model="values[p.name]"
+          class="mt-select mt-mono"
+          :data-placeholder="p.name"
+        >
+          <option v-for="choice in p.choices" :key="choice" :value="choice">{{ choice }}</option>
+        </select>
         <input
+          v-else
           v-model="values[p.name]"
           class="mt-input mt-mono"
+          :type="p.type === 'secret' ? 'password' : 'text'"
+          :autocomplete="p.type === 'secret' ? 'off' : undefined"
+          spellcheck="false"
           :placeholder="p.defaultValue"
           :data-placeholder="p.name"
         />
       </label>
-      <pre class="preview">{{ preview }}</pre>
+      <pre class="preview" data-testid="placeholder-preview">{{ preview }}</pre>
       <div class="mt-actions">
+        <button
+          type="button"
+          class="mt-btn reset"
+          :disabled="!changed"
+          data-testid="placeholder-reset"
+          @click="resetToDefaults"
+        >
+          Reset to defaults
+        </button>
         <button type="button" class="mt-btn" @click="done(false)">Cancel</button>
-        <button type="submit" class="mt-btn mt-btn--primary">Continue</button>
+        <button type="submit" class="mt-btn mt-btn--primary" data-testid="placeholder-ok">
+          Continue
+        </button>
       </div>
     </form>
   </div>
 </template>
 
 <style scoped>
+.name {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.kind {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+.reset {
+  margin-right: auto;
+}
 .preview {
   margin: 0;
   max-height: 160px;

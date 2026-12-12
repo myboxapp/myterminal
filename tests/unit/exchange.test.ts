@@ -243,6 +243,35 @@ describe('parseLibraryFile', () => {
   })
 })
 
+describe('variables in exports', () => {
+  const body = 'deploy {{env|dev|prod}} --user {{user:root}} --token {{*token}} {{{{raw}} {{@date}}'
+
+  it('keep every variable form through export and import, including legacy files', () => {
+    const item = source.saveItem({ kind: 'command', folderId: null, title: 'Deploy', body })
+    const file = source.exportLibrary()
+    const target = newRepo()
+    target.importLibrary(roundTrip(file), 'merge')
+    expect(target.getItem(item.id)?.body).toBe(body)
+    expect(target.snapshot().items.find((i) => i.id === item.id)?.variables).toEqual([
+      'env',
+      'user',
+      'token'
+    ])
+
+    // Files from before the rename (.mytermlib) carry variables the same way.
+    const legacy = newRepo()
+    legacy.importLibrary(roundTrip({ ...file, format: 'mytermlib' }), 'merge')
+    expect(legacy.getItem(item.id)?.body).toBe(body)
+  })
+
+  it('are listed in the Markdown cheat sheet', () => {
+    source.saveItem({ kind: 'command', folderId: null, title: 'Deploy', body })
+    expect(libraryToMarkdown(source.exportLibrary())).toContain(
+      'Variables: `env` (one of `dev`, `prod`), `user` (default `root`), `token` (secret), `@date` (automatic)'
+    )
+  })
+})
+
 describe('libraryToMarkdown', () => {
   it('groups items under folder headings with fenced code', () => {
     seed(source)

@@ -7,6 +7,7 @@ import {
   type ItemKind,
   type ScriptLanguage
 } from './library'
+import { findBuiltins, findPlaceholders } from './placeholders'
 import { forwardSpecSchema } from './remote'
 import { serverSettingsSchema } from './ssh'
 
@@ -195,6 +196,24 @@ function escapeInline(text: string): string {
   return text.replace(/([\\`*_[\]#<>|])/g, '\\$1')
 }
 
+/** "Variables: `host`, `user` (default `root`), ..." or null when there are none. */
+function variablesLine(body: string): string | null {
+  const code = (text: string) => `\`${text.replaceAll('`', "'")}\``
+  const parts = findPlaceholders(body).map((p) => {
+    const detail =
+      p.type === 'choice'
+        ? ` (one of ${p.choices.map(code).join(', ')})`
+        : p.type === 'secret'
+          ? ' (secret)'
+          : p.defaultValue
+            ? ` (default ${code(p.defaultValue)})`
+            : ''
+    return `${code(p.name)}${detail}`
+  })
+  parts.push(...findBuiltins(body).map((b) => `${code(`@${b}`)} (automatic)`))
+  return parts.length ? `Variables: ${parts.join(', ')}` : null
+}
+
 /** A readable, printable cheat sheet of the same content, grouped by folder. */
 export function libraryToMarkdown(file: LibraryFile, title = 'ShellCraft library'): string {
   const childFolders = (parentId: string | null) =>
@@ -218,6 +237,10 @@ export function libraryToMarkdown(file: LibraryFile, title = 'ShellCraft library
       ]
       out.push(meta.join(' · '), '')
       if (item.description.trim()) out.push(item.description.trim(), '')
+      if (item.kind !== 'server') {
+        const variables = variablesLine(item.body)
+        if (variables) out.push(variables, '')
+      }
       out.push(fence(item.body, item.language ? FENCE_LANGUAGE[item.language] : 'sh'), '')
     }
   }

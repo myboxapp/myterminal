@@ -21,6 +21,7 @@ import {
   type Tag
 } from '@shared/library'
 import type { z } from 'zod'
+import { findPlaceholders } from '@shared/placeholders'
 import type { ImportMode, ImportSummary, LibraryFile } from '@shared/exchange'
 import {
   forwardInputSchema,
@@ -243,6 +244,7 @@ export class LibraryRepository {
       folderId: r.folder_id,
       title: r.title,
       preview: preview(r.body),
+      variables: r.kind === 'server' ? [] : findPlaceholders(r.body).map((p) => p.name),
       language: r.language,
       isFavorite: r.is_favorite === 1,
       useCount: r.use_count,
