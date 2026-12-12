@@ -1,5 +1,15 @@
 <script setup lang="ts">
-import { Braces, FileCode, Play, Server, SquareTerminal, Star, Variable } from '@lucide/vue'
+import {
+  Braces,
+  FileCode,
+  Play,
+  Server,
+  Sparkles,
+  SquareTerminal,
+  Star,
+  Workflow,
+  Variable
+} from '@lucide/vue'
 import { computed } from 'vue'
 import type { ItemSummary } from '@shared/library'
 import { useLibraryStore } from '../../stores/library'
@@ -12,7 +22,8 @@ const KIND_ICON = {
   command: SquareTerminal,
   snippet: Braces,
   script: FileCode,
-  server: Server
+  server: Server,
+  prompt: Sparkles
 } as const
 const labels = computed(() =>
   props.item.labelIds.map((id) => library.labelById.get(id)).filter((l) => !!l)
@@ -28,7 +39,9 @@ const tooltip = computed(() => {
         ? 'Double-click to run in a new tab'
         : props.item.kind === 'server'
           ? 'Double-click to connect'
-          : 'Double-click to run'
+          : props.item.kind === 'prompt'
+            ? 'Double-click to send to the AI chat'
+            : 'Double-click to run'
   const asks = props.item.variables.length ? `\nAsks for: ${props.item.variables.join(', ')}` : ''
   return `${props.item.preview}${asks}\n\n${action}. Right-click for more.`
 })
@@ -66,7 +79,9 @@ function onDragStart(event: DragEvent): void {
     @dragstart="onDragStart"
   >
     <span class="item__icon" :data-kind="item.kind"
-      ><component :is="KIND_ICON[item.kind]" :size="14"
+      ><component
+        :is="item.kind === 'prompt' && item.steps > 1 ? Workflow : KIND_ICON[item.kind]"
+        :size="14"
     /></span>
     <span class="item__main">
       <span class="item__title">
@@ -92,7 +107,15 @@ function onDragStart(event: DragEvent): void {
     </span>
     <button
       class="item__run mt-icon-btn"
-      :title="item.kind === 'snippet' ? 'Paste' : item.kind === 'server' ? 'Connect' : 'Run'"
+      :title="
+        item.kind === 'snippet'
+          ? 'Paste'
+          : item.kind === 'server'
+            ? 'Connect'
+            : item.kind === 'prompt'
+              ? 'Send to AI chat'
+              : 'Run'
+      "
       @click.stop="library.runItem(item.id)"
       @dblclick.stop
     >
@@ -139,6 +162,9 @@ function onDragStart(event: DragEvent): void {
 }
 .item__icon[data-kind='server'] {
   color: var(--badge-teal);
+}
+.item__icon[data-kind='prompt'] {
+  color: var(--badge-amber);
 }
 .item__vars {
   display: inline-flex;

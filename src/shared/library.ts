@@ -16,12 +16,12 @@ export const BADGE_COLORS = [
 export type BadgeColor = (typeof BADGE_COLORS)[number]
 export const badgeColorSchema = z.enum(BADGE_COLORS)
 
-export const ITEM_KINDS = ['command', 'snippet', 'script', 'server'] as const
+export const ITEM_KINDS = ['command', 'snippet', 'script', 'server', 'prompt'] as const
 export type ItemKind = (typeof ITEM_KINDS)[number]
 export const itemKindSchema = z.enum(ITEM_KINDS)
 
 /** Kinds edited in the item editor. Servers have their own editor (see `shared/ssh.ts`). */
-export const TEXT_ITEM_KINDS = ['command', 'snippet', 'script'] as const
+export const TEXT_ITEM_KINDS = ['command', 'snippet', 'script', 'prompt'] as const
 export type TextItemKind = (typeof TEXT_ITEM_KINDS)[number]
 
 /** Script languages, matching the shells ShellCraft runs (see shell profiles). */
@@ -31,6 +31,52 @@ export const scriptLanguageSchema = z.enum(SCRIPT_LANGUAGES)
 
 export const idSchema = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/)
 const name = z.string().trim().min(1).max(64)
+
+/**
+ * AI prompts and workflows (kind "prompt"): one or more messages sent in order
+ * to the AI sidebar. A prompt with more than one step is shown as a workflow.
+ */
+export const MAX_PROMPT_STEPS = 30
+export const promptStepSchema = z.object({
+  text: z.string().max(100_000),
+  /** Wait for the person to press Continue before sending this step. */
+  pause: z.boolean().default(false)
+})
+export type PromptStep = z.infer<typeof promptStepSchema>
+
+export const promptSettingsSchema = z.object({
+  /** AI connection to use; null for whichever is selected in the sidebar. */
+  connectionId: idSchema.nullable().default(null),
+  /** Model and thinking level for this prompt; empty for the connection's own. */
+  model: z.string().max(200).default(''),
+  effort: z.string().max(40).default(''),
+  /** Start a fresh chat instead of continuing the current one. */
+  newChat: z.boolean().default(false),
+  steps: z.array(promptStepSchema).min(1).max(MAX_PROMPT_STEPS)
+})
+export type PromptSettings = z.infer<typeof promptSettingsSchema>
+export type PromptSettingsInput = z.input<typeof promptSettingsSchema>
+
+/** How a prompt's steps are joined into its body (for search, previews and variables). */
+export const PROMPT_STEP_JOIN = '\n\n'
+
+export function promptBody(steps: Pick<PromptStep, 'text'>[]): string {
+  return steps
+    .map((s) => s.text.trim())
+    .filter(Boolean)
+    .join(PROMPT_STEP_JOIN)
+}
+
+/** Settings for a prompt saved without any (its body as one step). */
+export function defaultPromptSettings(body = ''): PromptSettings {
+  return {
+    connectionId: null,
+    model: '',
+    effort: '',
+    newChat: false,
+    steps: [{ text: body, pause: false }]
+  }
+}
 
 export const labelSchema = z.object({
   id: idSchema,
@@ -65,7 +111,9 @@ export const itemSummarySchema = z.object({
   useCount: z.number().int(),
   labelIds: z.array(idSchema),
   tagIds: z.array(idSchema),
-  sortOrder: z.number().int()
+  sortOrder: z.number().int(),
+  /** Number of steps, for kind "prompt" (more than one: a workflow). */
+  steps: z.number().int().default(0)
 })
 export type ItemSummary = z.infer<typeof itemSummarySchema>
 
@@ -74,7 +122,9 @@ export const itemSchema = itemSummarySchema.extend({
   description: z.string(),
   lastUsedAt: z.number().int().nullable(),
   createdAt: z.number().int(),
-  updatedAt: z.number().int()
+  updatedAt: z.number().int(),
+  /** For kind "prompt". */
+  prompt: promptSettingsSchema.optional()
 })
 export type Item = z.infer<typeof itemSchema>
 
@@ -90,7 +140,9 @@ export const itemInputSchema = z.object({
   language: scriptLanguageSchema.nullable().default(null),
   isFavorite: z.boolean().default(false),
   labelIds: z.array(idSchema).max(50).default([]),
-  tagNames: z.array(name).max(50).default([])
+  tagNames: z.array(name).max(50).default([]),
+  /** For kind "prompt"; without it the body is sent as one step. The body is rebuilt from the steps. */
+  prompt: promptSettingsSchema.optional()
 })
 export type ItemInput = z.input<typeof itemInputSchema>
 
@@ -153,7 +205,12 @@ const KIND_ALIASES: Record<string, ItemKind> = {
   server: 'server',
   servers: 'server',
   host: 'server',
-  ssh: 'server'
+  ssh: 'server',
+  prompt: 'prompt',
+  prompts: 'prompt',
+  workflow: 'prompt',
+  workflows: 'prompt',
+  ai: 'prompt'
 }
 
 /**

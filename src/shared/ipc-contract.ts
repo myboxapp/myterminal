@@ -398,7 +398,10 @@ export const ipcContract = {
       connectionId: idSchema,
       text: z.string().trim().min(1).max(100_000),
       /** The agent's conversation id from an earlier `session` event, to continue it. */
-      resume: z.string().max(200).nullable()
+      resume: z.string().max(200).nullable(),
+      /** Model and thinking level for this message only (saved prompts); empty for the connection's. */
+      model: z.string().trim().max(200).optional(),
+      effort: z.string().trim().max(40).optional()
     }),
     response: z.object({ started: z.boolean() })
   },

@@ -1,8 +1,10 @@
 import { z } from 'zod'
 import {
   badgeColorSchema,
+  defaultPromptSettings,
   idSchema,
   itemKindSchema,
+  promptSettingsSchema,
   scriptLanguageSchema,
   type ItemKind,
   type ScriptLanguage
@@ -60,7 +62,9 @@ export const exportItemSchema = z.object({
       })
     )
     .max(100)
-    .optional()
+    .optional(),
+  /** Steps and model choice, for kind "prompt". */
+  prompt: promptSettingsSchema.optional()
 })
 export type ExportItem = z.infer<typeof exportItemSchema>
 
@@ -151,12 +155,14 @@ function repairReferences(file: LibraryFile): LibraryFile {
     // A server without its settings can't be used; skip it.
     if (item.kind === 'server' && !item.server) continue
     seenItems.add(item.id)
-    const { server, ...rest } = item
+    const { server, prompt, ...rest } = item
     items.push({
       ...rest,
       folderId: item.folderId && folders.has(item.folderId) ? item.folderId : null,
       language: item.kind === 'script' ? item.language : null,
-      ...(item.kind === 'server' && server ? { server } : {})
+      ...(item.kind === 'server' && server ? { server } : {}),
+      // A prompt without its steps is sent as one step.
+      ...(item.kind === 'prompt' ? { prompt: prompt ?? defaultPromptSettings(item.body) } : {})
     })
   }
   // Jump hosts must be servers of the same file (the import maps their IDs).
@@ -183,7 +189,8 @@ const KIND_LABEL: Record<ItemKind, string> = {
   command: 'Command',
   snippet: 'Snippet',
   script: 'Script',
-  server: 'SSH server'
+  server: 'SSH server',
+  prompt: 'AI prompt'
 }
 
 function fence(body: string, language: string): string {
@@ -231,7 +238,8 @@ export function libraryToMarkdown(file: LibraryFile, title = 'ShellCraft library
       const heading = '#'.repeat(Math.min(level, 6))
       out.push(`${heading} ${item.isFavorite ? '★ ' : ''}${escapeInline(item.title)}`, '')
       const meta = [
-        KIND_LABEL[item.kind] + (item.language ? ` (${item.language})` : ''),
+        ((item.prompt?.steps.length ?? 0) > 1 ? 'AI workflow' : KIND_LABEL[item.kind]) +
+          (item.language ? ` (${item.language})` : ''),
         ...item.labels.map((l) => `\`${l}\``),
         ...item.tags.map((t) => `\`#${t}\``)
       ]
@@ -241,7 +249,20 @@ export function libraryToMarkdown(file: LibraryFile, title = 'ShellCraft library
         const variables = variablesLine(item.body)
         if (variables) out.push(variables, '')
       }
-      out.push(fence(item.body, item.language ? FENCE_LANGUAGE[item.language] : 'sh'), '')
+      const steps = item.kind === 'prompt' ? (item.prompt?.steps ?? []) : []
+      if (steps.length > 1) {
+        steps.forEach((step, i) => {
+          out.push(`Step ${i + 1}${step.pause ? ' (waits for Continue)' : ''}`, '')
+          out.push(fence(step.text, 'text'), '')
+        })
+        continue
+      }
+      const language = item.language
+        ? FENCE_LANGUAGE[item.language]
+        : item.kind === 'prompt'
+          ? 'text'
+          : 'sh'
+      out.push(fence(item.body, language), '')
     }
   }
 

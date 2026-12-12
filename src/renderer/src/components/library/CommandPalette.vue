@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Braces, FileCode, Server, SquareTerminal, Star } from '@lucide/vue'
+import { Braces, FileCode, Server, Sparkles, SquareTerminal, Star, Workflow } from '@lucide/vue'
 import { computed, nextTick, onMounted, ref, shallowRef, watch } from 'vue'
 import type { ItemSummary } from '@shared/library'
 import { useLibraryStore, type RunMode } from '../../stores/library'
@@ -16,7 +16,8 @@ const KIND_ICON = {
   command: SquareTerminal,
   snippet: Braces,
   script: FileCode,
-  server: Server
+  server: Server,
+  prompt: Sparkles
 } as const
 const current = computed(() => results.value[selected.value])
 
@@ -99,7 +100,7 @@ onMounted(() => {
         ref="input"
         v-model="text"
         class="palette__input"
-        placeholder="Search saved commands, snippets and scripts..."
+        placeholder="Search saved commands, snippets, scripts and AI prompts..."
         spellcheck="false"
         role="combobox"
         aria-expanded="true"
@@ -119,7 +120,9 @@ onMounted(() => {
           @click="choose(item, 'auto')"
         >
           <span class="palette__icon" :data-kind="item.kind"
-            ><component :is="KIND_ICON[item.kind]" :size="14"
+            ><component
+              :is="item.kind === 'prompt' && item.steps > 1 ? Workflow : KIND_ICON[item.kind]"
+              :size="14"
           /></span>
           <span class="palette__main">
             <span class="palette__title">
@@ -230,6 +233,9 @@ onMounted(() => {
 }
 .palette__icon[data-kind='server'] {
   color: var(--badge-teal);
+}
+.palette__icon[data-kind='prompt'] {
+  color: var(--badge-amber);
 }
 .palette__main {
   display: flex;
