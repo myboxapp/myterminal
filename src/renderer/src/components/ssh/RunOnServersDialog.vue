@@ -107,7 +107,7 @@ async function run(): Promise<void> {
 
 <style scoped>
 .dialog {
-  width: min(620px, calc(100vw - 48px));
+  width: min(620px, calc((100vw - 48px) / var(--ui-scale)));
 }
 .hint {
   margin: 0;
@@ -122,7 +122,7 @@ async function run(): Promise<void> {
   flex: 1;
 }
 .list {
-  max-height: 45vh;
+  max-height: calc(45vh / var(--ui-scale));
   margin: 0;
   padding: 0;
   overflow-y: auto;

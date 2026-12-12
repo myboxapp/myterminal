@@ -15,6 +15,11 @@
   --sidebar-width: 264px;
   --panel-width: 340px;
   --statusbar-height: 28px;
+  /* Set by the settings store from the UI text size (Settings > Appearance). */
+  --ui-scale: 1;
+  --sidebar-w: calc(var(--sidebar-width) * var(--ui-scale));
+  --panel-w: calc(var(--panel-width) * var(--ui-scale));
+  --statusbar-h: calc(var(--statusbar-height) * var(--ui-scale));
   --font-ui: 'Segoe UI', system-ui, -apple-system, 'Ubuntu', sans-serif;
   --font-mono: 'Cascadia Mono', 'Consolas', 'DejaVu Sans Mono', ui-monospace, monospace;
 }
@@ -100,8 +105,9 @@ button {
   display: flex;
   flex-direction: column;
   gap: 12px;
-  width: min(560px, calc(100vw - 48px));
-  max-height: calc(100vh - 48px);
+  width: min(560px, calc((100vw - 48px) / var(--ui-scale)));
+  max-height: calc((100vh - 48px) / var(--ui-scale));
+  zoom: var(--ui-scale);
   padding: 16px 20px;
   border: 1px solid var(--border);
   border-radius: 8px;

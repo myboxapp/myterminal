@@ -160,7 +160,7 @@ onMounted(() => (filterInput.value ?? cancelButton.value)?.focus())
 
 <style scoped>
 .history {
-  width: min(760px, calc(100vw - 48px));
+  width: min(760px, calc((100vw - 48px) / var(--ui-scale)));
 }
 .meta {
   margin: 0;
@@ -174,7 +174,7 @@ onMounted(() => (filterInput.value ?? cancelButton.value)?.focus())
   color: var(--text-muted);
 }
 .list {
-  max-height: 46vh;
+  max-height: calc(46vh / var(--ui-scale));
   margin: 0;
   padding: 0;
   border: 1px solid var(--border);

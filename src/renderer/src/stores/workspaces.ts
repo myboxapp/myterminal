@@ -20,8 +20,7 @@ import {
   type TabState
 } from '@shared/layout'
 import { newId } from '../lib/ids'
-import { DEFAULT_FONT_SIZE, TerminalRegistry } from '../terminal/registry'
-import { terminalThemes, type ThemeName } from '../terminal/themes'
+import { TerminalRegistry } from '../terminal/registry'
 
 export interface Workspace {
   id: string
@@ -30,15 +29,10 @@ export interface Workspace {
   focusedPaneId: string
 }
 
-const THEME_KEY = 'shellcraft.theme'
-const FONT_KEY = 'shellcraft.fontSize'
-
 export const useWorkspaceStore = defineStore('workspaces', () => {
   const workspaces = ref<Workspace[]>([])
   const activeWorkspaceId = ref<string | null>(null)
   const profiles = shallowRef<ShellProfile[]>([])
-  const theme = ref<ThemeName>((localStorage.getItem(THEME_KEY) as ThemeName) || 'dark')
-  const fontSize = ref<number>(Number(localStorage.getItem(FONT_KEY)) || DEFAULT_FONT_SIZE)
   const findOpenForPane = ref<string | null>(null)
   const terminalSize = ref<{ cols: number; rows: number } | null>(null)
   let workspaceCounter = 0
@@ -68,8 +62,7 @@ export const useWorkspaceStore = defineStore('workspaces', () => {
       copy: (text) => void window.api.clipboard.writeText(text)
     })
   )
-  registry.setTheme(terminalThemes[theme.value])
-  registry.setFontSize(fontSize.value)
+  // Theme, fonts and cursor are applied by the settings store.
 
   const activeWorkspace = computed(
     () => workspaces.value.find((ws) => ws.id === activeWorkspaceId.value) ?? null
@@ -557,29 +550,6 @@ export const useWorkspaceStore = defineStore('workspaces', () => {
     return false
   }
 
-  // ---- view settings ---------------------------------------------------------
-
-  function setTheme(name: ThemeName): void {
-    theme.value = name
-  }
-
-  function zoom(delta: 1 | -1 | 0): void {
-    fontSize.value = delta === 0 ? DEFAULT_FONT_SIZE : fontSize.value + delta
-    registry.setFontSize(fontSize.value)
-    fontSize.value = registry.getFontSize()
-  }
-
-  watch(
-    theme,
-    (name) => {
-      registry.setTheme(terminalThemes[name])
-      document.documentElement.dataset['theme'] = name
-      localStorage.setItem(THEME_KEY, name)
-    },
-    { immediate: true }
-  )
-  watch(fontSize, (size) => localStorage.setItem(FONT_KEY, String(size)))
-
   // Focus follows the active tab of the focused pane.
   watch(
     () => activeTab.value?.sessionId,
@@ -609,8 +579,6 @@ export const useWorkspaceStore = defineStore('workspaces', () => {
     focusedPane,
     activeTab,
     profiles,
-    theme,
-    fontSize,
     findOpenForPane,
     terminalSize,
     registry,
@@ -634,8 +602,6 @@ export const useWorkspaceStore = defineStore('workspaces', () => {
     renameWorkspace,
     closeWorkspace,
     moveWorkspace,
-    setTheme,
-    zoom,
     sendToActive,
     sendToSession,
     currentSelection,

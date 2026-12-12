@@ -86,6 +86,17 @@ The installed Windows app keeps itself up to date from [GitHub Releases](https:/
 
 The portable exe, development builds and Linux don't update themselves. Set `SHELLCRAFT_DISABLE_UPDATES=1` to turn checks off.
 
+## Themes and fonts
+
+Press **Ctrl+,** (or **Settings** in the status bar) to open Settings. Every change applies right away, to all open terminals and every window.
+
+- **App theme:** System (follows your OS light/dark setting), Dark, Light, or **Match terminal**, which paints the whole app in the terminal colour scheme. The status bar's Dark/Light button switches quickly.
+- **Terminal colour scheme:** Match app (ShellCraft Dark or Light), One Dark, Dracula, Nord, Tokyo Night, Gruvbox Dark and Light, Solarized Dark and Light, Monokai, or **Custom**: start from any scheme and pick each of the 21 colours.
+- **Font:** any installed font (installed monospace fonts are suggested), size, line height and letter spacing. **Ctrl+= / Ctrl+- / Ctrl+0** change the size too.
+- **Cursor:** bar, block or underline, blinking or not.
+- **Interface text size** scales the sidebar, tab bars, side panels, status bar and dialogs without touching the terminal text.
+- **More settings** links to AI assistant settings, the master password, update checks and keyboard shortcuts.
+
 ## Keyboard shortcuts
 
 | Keys                        | Action                                                                 |
@@ -100,7 +111,7 @@ The portable exe, development builds and Linux don't update themselves. Set `SHE
 | Ctrl+Shift+B                | Toggle sidebar                                                         |
 | Ctrl+Shift+F                | Find in terminal                                                       |
 | Ctrl+Shift+C / Ctrl+Shift+V | Copy / paste (Ctrl+C with a selection and Ctrl+V also work on Windows) |
-| Ctrl+= / Ctrl+- / Ctrl+0    | Zoom in / out / reset                                                  |
+| Ctrl+= / Ctrl+- / Ctrl+0    | Terminal text size up / down / reset                                   |
 | Ctrl+Shift+P                | Command palette (search and run saved items)                           |
 | Ctrl+Shift+L                | Search the library in the sidebar                                      |
 | Ctrl+Shift+S                | Save the terminal selection (or a new item) to the library             |
@@ -108,6 +119,7 @@ The portable exe, development builds and Linux don't update themselves. Set `SHE
 | Ctrl+Shift+U                | Files and tunnels panel for the SSH tab                                |
 | Ctrl+Shift+K                | Lock the library (with a master password set)                          |
 | Ctrl+Shift+A                | AI assistant                                                           |
+| Ctrl+,                      | Settings (themes, fonts, cursor)                                       |
 
 Plain Ctrl+letter keys always go to the shell. Right-click copies the selection or pastes. Ctrl+click opens a link. Drag tabs to reorder them or move them to another pane, and drag workspaces to reorder them. Double-click a workspace to rename it.
 

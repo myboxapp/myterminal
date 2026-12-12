@@ -6,12 +6,7 @@ import { WebLinksAddon } from '@xterm/addon-web-links'
 import { WebglAddon } from '@xterm/addon-webgl'
 import '@xterm/xterm/css/xterm.css'
 
-export const DEFAULT_FONT_SIZE = 14
-export const MIN_FONT_SIZE = 8
-export const MAX_FONT_SIZE = 32
-
-const FONT_FAMILY =
-  "'Cascadia Mono', 'Cascadia Code', Consolas, 'DejaVu Sans Mono', 'Ubuntu Mono', 'Liberation Mono', monospace"
+import { DEFAULT_FONT_STACK, FONT_SIZE, LINE_HEIGHT, type TerminalOptions } from '../lib/appearance'
 
 export interface TerminalHandle {
   sessionId: string
@@ -42,7 +37,14 @@ export interface TerminalCallbacks {
  */
 export class TerminalRegistry {
   private readonly handles = new Map<string, TerminalHandle>()
-  private fontSize = DEFAULT_FONT_SIZE
+  private options: TerminalOptions = {
+    fontFamily: DEFAULT_FONT_STACK,
+    fontSize: FONT_SIZE.default,
+    lineHeight: LINE_HEIGHT.default,
+    letterSpacing: 0,
+    cursorStyle: 'bar',
+    cursorBlink: true
+  }
   private theme: ITheme = {}
   copyOnSelect = true
 
@@ -53,11 +55,7 @@ export class TerminalRegistry {
     if (existing) return existing
 
     const term = new Terminal({
-      fontFamily: FONT_FAMILY,
-      fontSize: this.fontSize,
-      lineHeight: 1.15,
-      cursorBlink: true,
-      cursorStyle: 'bar',
+      ...this.options,
       scrollback: 10_000,
       allowProposedApi: true,
       macOptionIsMeta: true,
@@ -210,16 +208,29 @@ export class TerminalRegistry {
     for (const handle of this.handles.values()) handle.term.options.theme = theme
   }
 
-  getFontSize(): number {
-    return this.fontSize
+  /** Applies font and cursor settings to every terminal, refitting only when metrics change. */
+  setOptions(next: TerminalOptions): void {
+    const prev = this.options
+    this.options = { ...next }
+    const metrics =
+      prev.fontFamily !== next.fontFamily ||
+      prev.fontSize !== next.fontSize ||
+      prev.lineHeight !== next.lineHeight ||
+      prev.letterSpacing !== next.letterSpacing
+    for (const handle of this.handles.values()) {
+      const opts = handle.term.options
+      if (opts.fontFamily !== next.fontFamily) opts.fontFamily = next.fontFamily
+      if (opts.fontSize !== next.fontSize) opts.fontSize = next.fontSize
+      if (opts.lineHeight !== next.lineHeight) opts.lineHeight = next.lineHeight
+      if (opts.letterSpacing !== next.letterSpacing) opts.letterSpacing = next.letterSpacing
+      if (opts.cursorStyle !== next.cursorStyle) opts.cursorStyle = next.cursorStyle
+      if (opts.cursorBlink !== next.cursorBlink) opts.cursorBlink = next.cursorBlink
+      if (metrics) this.fit(handle.sessionId)
+    }
   }
 
-  setFontSize(size: number): void {
-    this.fontSize = Math.min(MAX_FONT_SIZE, Math.max(MIN_FONT_SIZE, size))
-    for (const handle of this.handles.values()) {
-      handle.term.options.fontSize = this.fontSize
-      this.fit(handle.sessionId)
-    }
+  getOptions(): TerminalOptions {
+    return { ...this.options }
   }
 
   /** Plain text of a terminal's buffer (used by tests and future "save output"). */

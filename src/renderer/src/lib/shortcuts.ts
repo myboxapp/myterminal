@@ -28,6 +28,7 @@ export type ShortcutAction =
   | { type: 'quickConnect' }
   | { type: 'lock' }
   | { type: 'toggleAi' }
+  | { type: 'settings' }
 
 export interface KeyLike {
   key: string
@@ -58,7 +59,8 @@ export const SHORTCUT_HELP: { keys: string; label: string }[] = [
   { keys: 'Ctrl+Shift+R', label: 'Connect to a server (SSH quick connect)' },
   { keys: 'Ctrl+Shift+U', label: 'Files (SFTP) and tunnels of the SSH tab' },
   { keys: 'Ctrl+Shift+K', label: 'Lock the library (with a master password)' },
-  { keys: 'Ctrl+Shift+A', label: 'AI assistant' }
+  { keys: 'Ctrl+Shift+A', label: 'AI assistant' },
+  { keys: 'Ctrl+,', label: 'Settings (themes, fonts, cursor)' }
 ]
 
 export function matchShortcut(e: KeyLike): ShortcutAction | null {
@@ -114,6 +116,7 @@ export function matchShortcut(e: KeyLike): ShortcutAction | null {
     if (key === '=' || key === '+' || e.code === 'NumpadAdd') return { type: 'zoom', delta: 1 }
     if (key === '-' || e.code === 'NumpadSubtract') return { type: 'zoom', delta: -1 }
     if (key === '0' || e.code === 'Numpad0') return { type: 'zoom', delta: 0 }
+    if (e.code === 'Comma') return { type: 'settings' }
   }
   // Ctrl+Shift+= on US layouts produces '+'.
   if (ctrl && e.shiftKey && !e.altKey && (key === '+' || e.code === 'Equal')) {

@@ -132,7 +132,7 @@ function close(): void {
 
 <style scoped>
 .manager {
-  width: min(520px, calc(100vw - 48px));
+  width: min(520px, calc((100vw - 48px) / var(--ui-scale)));
 }
 .head {
   display: flex;
