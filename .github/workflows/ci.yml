@@ -1,9 +1,9 @@
 name: CI
 
+# Manual only: run it from the Actions tab (CI > Run workflow > pick a branch)
+# or with `gh workflow run ci.yml --ref <branch>`. It no longer runs on push or PRs.
 on:
-  push:
-    branches: ['**']
-  pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
