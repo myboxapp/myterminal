@@ -24,6 +24,8 @@ export type WorkflowStatus = 'running' | 'paused' | 'done' | 'stopped' | 'failed
 
 /** A saved prompt or workflow, with its variables filled in, ready to send. */
 export interface PromptRun {
+  /** The saved library item, to offer to update its connection. */
+  itemId?: string
   title: string
   steps: { text: string; pause: boolean }[]
   connectionId: string | null
@@ -96,6 +98,8 @@ export const useAiStore = defineStore('ai', () => {
   const allowAll = ref(false)
   const allowExternal = ref(false)
   const notice = ref<string | null>(null)
+  /** A saved prompt whose AI connection no longer exists, waiting for the person to pick one. */
+  const missingConnection = ref<{ run: PromptRun } | null>(null)
   const draft = ref('')
   /** Bumped to focus the message box. */
   const focusRequest = ref(0)
@@ -395,11 +399,18 @@ export const useAiStore = defineStore('ai', () => {
    */
   async function sendText(
     text: string,
-    options: { model?: string; effort?: string } = {}
+    options: { model?: string; effort?: string; connectionId?: string } = {}
   ): Promise<string | null> {
     const target = connection.value
     if (!target) return 'Choose an AI connection first.'
     if (busy.value) return 'Still answering the last message.'
+    // A workflow is pinned to the connection it started on: never send its
+    // steps (and the terminal text or clipboard filled into them) elsewhere.
+    if (options.connectionId && options.connectionId !== target.id) {
+      const error = 'The AI connection changed, so nothing more was sent.'
+      entries.value.push({ id: newId('m'), kind: 'error', text: error })
+      return error
+    }
     entries.value.push({ id: newId('m'), kind: 'user', text })
     busy.value = true
     const ended = new Promise<string | null>((resolve) => (turnEnded = resolve))
@@ -453,19 +464,24 @@ export const useAiStore = defineStore('ai', () => {
       showNotice('Wait for the current answer to finish, or stop it first.')
       return
     }
-    if (run.connectionId && run.connectionId !== connection.value?.id) {
-      if (connections.value.some((c) => c.id === run.connectionId)) {
-        selectConnection(run.connectionId)
-      } else {
-        showNotice(`The prompt's AI connection no longer exists; using ${connection.value?.name}.`)
-      }
+    if (run.connectionId && !connections.value.some((c) => c.id === run.connectionId)) {
+      // Never fall back to another connection: the prompt may have been set up
+      // for a local model, and its text can hold terminal output or the
+      // clipboard. Send nothing until the person picks one.
+      missingConnection.value = { run }
+      return
     }
-    if (!connection.value) {
+    missingConnection.value = null
+    if (run.connectionId && run.connectionId !== connection.value?.id) {
+      selectConnection(run.connectionId)
+    }
+    const target = connection.value
+    if (!target || (run.connectionId && target.id !== run.connectionId)) {
       showNotice('Add an AI connection in AI settings first.')
       return
     }
     if (run.newChat && entries.value.length) await newChat()
-    const options = { model: run.model, effort: run.effort }
+    const options = { model: run.model, effort: run.effort, connectionId: target.id }
     const steps = run.steps.filter((s) => s.text.trim())
     if (steps.length === 0) return
     if (steps.length === 1 && !steps[0]?.pause) {
@@ -510,6 +526,19 @@ export const useAiStore = defineStore('ai', () => {
     } finally {
       if (workflow === state) workflow = null
     }
+  }
+
+  /**
+   * Runs the prompt waiting in missingConnection with the connection the person
+   * chose, or (null) drops it. The saved model and thinking level belonged to
+   * the missing connection, so the chosen connection's own are used.
+   */
+  async function resolveMissingConnection(connectionId: string | null): Promise<void> {
+    const pending = missingConnection.value
+    missingConnection.value = null
+    if (!pending || !connectionId) return
+    if (!connections.value.some((c) => c.id === connectionId)) return
+    await runPrompt({ ...pending.run, connectionId, model: '', effort: '' })
   }
 
   /** Opens the panel with text in the message box, to edit before sending. */
@@ -731,6 +760,8 @@ export const useAiStore = defineStore('ai', () => {
     send,
     sendText,
     runPrompt,
+    missingConnection,
+    resolveMissingConnection,
     draftText,
     focusRequest,
     continueWorkflow,

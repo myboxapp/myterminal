@@ -100,6 +100,12 @@ function removeStep(index: number): void {
   activeStep.value = Math.min(activeStep.value, steps.length - 1)
 }
 
+/** The prompt names an AI connection that was removed. */
+const promptConnectionMissing = computed(() => {
+  const id = draft.value.prompt?.connectionId
+  return !!id && !ai.connections.some((c) => c.id === id)
+})
+
 /** Connection the prompt will use, for its model list. */
 const promptConnection = computed(() => {
   const id = draft.value.prompt?.connectionId
@@ -375,6 +381,9 @@ onMounted(() => {
               data-testid="prompt-connection"
             >
               <option :value="null">Selected in the AI panel</option>
+              <option v-if="promptConnectionMissing" :value="draft.prompt.connectionId" disabled>
+                Missing connection, choose another
+              </option>
               <option v-for="c in ai.connections" :key="c.id" :value="c.id">{{ c.name }}</option>
             </select>
           </label>
