@@ -229,3 +229,63 @@ test('saves a message as a prompt and re-runs it from the AI panel', async () =>
   await expect(panel.locator('.msg--user')).toHaveText(['please say saved'])
   await expect(panel).toContainText('Not run: Refused: ShellCraft AI is in read-only mode')
 })
+
+test('a prompt whose AI connection is gone sends nothing until another is chosen', async () => {
+  await page.evaluate(() =>
+    (window as unknown as AppWindow).api.ai.updateSettings({ approval: 'readOnly' })
+  )
+  const saved = await page.evaluate(() =>
+    (window as unknown as AppWindow).api.library.saveItem({
+      kind: 'prompt',
+      folderId: null,
+      title: 'Local only',
+      body: 'please say local',
+      prompt: {
+        connectionId: 'removed-local-model',
+        model: 'llama-local',
+        effort: '',
+        newChat: false,
+        steps: [{ text: 'please say local', pause: false }]
+      }
+    })
+  )
+  if (!saved.ok) throw new Error(saved.error.message)
+  const itemId = saved.data.id
+  // Pick up the item saved behind the store's back.
+  await page.reload()
+  await page.waitForFunction(() => '__shellcraft' in window)
+
+  const runSaved = async (): Promise<void> => {
+    await page.getByTestId('ai-prompts').click()
+    await page.getByTestId('ai-prompt-list').getByTestId('ai-prompt-item').click()
+  }
+  const panel = page.getByTestId('ai-panel')
+  const card = page.getByTestId('ai-missing-connection')
+  if (!(await panel.isVisible())) await page.getByTestId('ai-panel-toggle').click()
+  await runSaved()
+  await expect(card).toContainText('no longer exists')
+  await expect(page.getByTestId('ai-missing-run')).toBeDisabled()
+  // The selected connection is not used on its own.
+  await expect(panel.locator('.msg--user')).toHaveCount(0)
+
+  await page.getByTestId('ai-missing-cancel').click()
+  await expect(card).toBeHidden()
+  await expect(panel.locator('.msg--user')).toHaveCount(0)
+
+  // Choosing one runs it there and, by default, saves the choice.
+  await runSaved()
+  await page.getByTestId('ai-missing-select').selectOption('cli-claude-code')
+  await expect(page.getByTestId('ai-missing-save')).toBeChecked()
+  await page.getByTestId('ai-missing-run').click()
+  await expect(card).toBeHidden()
+  await expect(panel.locator('.msg--user')).toHaveText(['please say local'])
+  // The old connection's model is not sent to the new one.
+  await expect(panel).toContainText('[model=default')
+  const item = await page.evaluate(
+    (id) => (window as unknown as AppWindow).api.library.getItem(id),
+    itemId
+  )
+  if (!item.ok || !item.data) throw new Error('item not found')
+  expect(item.data.prompt?.connectionId).toBe('cli-claude-code')
+  expect(item.data.prompt?.model).toBe('')
+})

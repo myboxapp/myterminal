@@ -682,6 +682,7 @@ export const useLibraryStore = defineStore('library', () => {
     if (!answers) return
     void window.api.library.markUsed(item.id)
     await useAiStore().runPrompt({
+      itemId: item.id,
       title: item.title,
       connectionId: settings.connectionId,
       model: settings.model,
@@ -691,6 +692,31 @@ export const useLibraryStore = defineStore('library', () => {
         text: fillPlaceholders(step.text, answers.values, { builtins: answers.builtins }),
         pause: step.pause
       }))
+    })
+  }
+
+  /**
+   * Points a saved prompt at another AI connection. Its model and thinking level
+   * belonged to the old connection, so they are cleared.
+   */
+  async function setPromptConnection(id: string, connectionId: string): Promise<boolean> {
+    const item = await getItem(id)
+    if (!item || item.kind !== 'prompt' || !item.prompt) return false
+    const tagNames = item.tagIds
+      .map((tagId) => tagById.value.get(tagId)?.name)
+      .filter((n): n is string => !!n)
+    return saveItem({
+      id: item.id,
+      kind: item.kind,
+      folderId: item.folderId,
+      title: item.title,
+      body: item.body,
+      description: item.description,
+      language: item.language,
+      isFavorite: item.isFavorite,
+      labelIds: [...item.labelIds],
+      tagNames,
+      prompt: { ...item.prompt, connectionId, model: '', effort: '' }
     })
   }
 
@@ -936,6 +962,7 @@ export const useLibraryStore = defineStore('library', () => {
     askPlaceholders,
     resolveVariables,
     runPrompt,
+    setPromptConnection,
     confirmRun
   }
 })

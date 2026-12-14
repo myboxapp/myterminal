@@ -91,6 +91,32 @@ function saveDraftAsPrompt(): void {
   })
 }
 
+/** Replacement for a saved prompt's missing AI connection. */
+const replacement = ref('')
+const saveReplacement = ref(true)
+watch(
+  () => ai.missingConnection,
+  (pending) => {
+    if (!pending) return
+    replacement.value = ''
+    saveReplacement.value = !!pending.run.itemId
+    scrollDown()
+  }
+)
+
+async function runWithReplacement(): Promise<void> {
+  const pending = ai.missingConnection
+  const id = replacement.value
+  if (!pending || !id) return
+  if (saveReplacement.value && pending.run.itemId) {
+    const saved = await library.setPromptConnection(pending.run.itemId, id)
+    if (!saved) {
+      library.showNotice("Couldn't update the saved prompt, so it runs this time only.")
+    }
+  }
+  await ai.resolveMissingConnection(id)
+}
+
 const WORKFLOW_STATUS = {
   running: 'Running',
   paused: 'Waiting for you',
@@ -457,6 +483,51 @@ onMounted(() => {
       </div>
     </div>
 
+    <div
+      v-if="ai.missingConnection"
+      class="missing"
+      role="alertdialog"
+      aria-labelledby="ai-missing-title"
+      data-testid="ai-missing-connection"
+    >
+      <p id="ai-missing-title" class="missing__title">
+        "{{ ai.missingConnection.run.title }}" was saved for an AI connection that no longer exists.
+      </p>
+      <p class="missing__hint">
+        Nothing was sent. Choose which connection may receive it, including any terminal text or
+        clipboard content it contains.
+      </p>
+      <select
+        v-model="replacement"
+        class="mt-select"
+        aria-label="Connection to use"
+        data-testid="ai-missing-select"
+      >
+        <option value="" disabled>Choose a connection…</option>
+        <option v-for="c in ai.connections" :key="c.id" :value="c.id">{{ c.name }}</option>
+      </select>
+      <label v-if="ai.missingConnection.run.itemId" class="missing__save">
+        <input v-model="saveReplacement" type="checkbox" data-testid="ai-missing-save" />
+        Use this connection for the saved prompt from now on
+      </label>
+      <div class="approve">
+        <button
+          class="mt-btn mt-btn--primary"
+          :disabled="!replacement"
+          data-testid="ai-missing-run"
+          @click="runWithReplacement"
+        >
+          Run
+        </button>
+        <button
+          class="mt-btn"
+          data-testid="ai-missing-cancel"
+          @click="ai.resolveMissingConnection(null)"
+        >
+          Cancel
+        </button>
+      </div>
+    </div>
     <p v-if="ai.notice" class="notice" role="status">{{ ai.notice }}</p>
     <form class="composer" @submit.prevent="ai.send()">
       <textarea
@@ -741,6 +812,30 @@ onMounted(() => {
   to {
     transform: rotate(360deg);
   }
+}
+.missing {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0 10px 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--warn);
+  border-radius: 6px;
+  font-size: 12px;
+}
+.missing p {
+  margin: 0;
+}
+.missing__title {
+  font-weight: 600;
+}
+.missing__hint {
+  color: var(--text-muted);
+}
+.missing__save {
+  display: flex;
+  gap: 6px;
+  align-items: center;
 }
 .notice {
   margin: 0;
