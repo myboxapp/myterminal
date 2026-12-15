@@ -20,6 +20,7 @@ import AiPanel from './components/ai/AiPanel.vue'
 import AiSettingsDialog from './components/ai/AiSettingsDialog.vue'
 import { useAiStore } from './stores/ai'
 import { useSettingsStore } from './stores/settings'
+import { useLoggingStore } from './stores/logging'
 import SettingsDialog from './components/settings/SettingsDialog.vue'
 
 const app = useAppStore()
@@ -32,6 +33,7 @@ const updates = useUpdateStore()
 const ai = useAiStore()
 // Created up front: it applies the theme, fonts and cursor as the app starts.
 const settings = useSettingsStore()
+const logging = useLoggingStore()
 const locked = computed(() => security.status?.state === 'locked')
 
 const dialogOpen = computed(
@@ -118,6 +120,9 @@ function run(action: ShortcutAction): void {
       return
     case 'toggleAi':
       return ai.togglePanel()
+    case 'toggleLog':
+      void logging.toggle()
+      return
     case 'settings':
       if (settings.open) settings.open = false
       else settings.openSettings()
@@ -149,6 +154,7 @@ onMounted(async () => {
   await app.load()
   void updates.init()
   await security.load()
+  await logging.init() // before the first terminal, which may auto-start a log
   await store.init()
   if (!locked.value) await library.init()
   await ssh.init()

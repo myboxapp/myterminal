@@ -29,6 +29,7 @@ export type ShortcutAction =
   | { type: 'lock' }
   | { type: 'toggleAi' }
   | { type: 'settings' }
+  | { type: 'toggleLog' }
 
 export interface KeyLike {
   key: string
@@ -50,7 +51,8 @@ export const SHORTCUT_HELP: { keys: string; label: string }[] = [
   { keys: 'Ctrl+1 ... Ctrl+9', label: 'Switch workspace' },
   { keys: 'Ctrl+Shift+N', label: 'New window' },
   { keys: 'Ctrl+Shift+B', label: 'Toggle sidebar' },
-  { keys: 'Ctrl+Shift+F', label: 'Find in terminal' },
+  { keys: 'Ctrl+Shift+F', label: 'Find in terminal (Enter / Shift+Enter, F3 / Shift+F3)' },
+  { keys: 'Ctrl+Shift+G', label: 'Start / stop logging this terminal to a file' },
   { keys: 'Ctrl+Shift+C / Ctrl+Shift+V', label: 'Copy / paste' },
   { keys: 'Ctrl+= / Ctrl+- / Ctrl+0', label: 'Zoom in / out / reset' },
   { keys: 'Ctrl+Shift+P', label: 'Command palette (search the library)' },
@@ -107,6 +109,8 @@ export function matchShortcut(e: KeyLike): ShortcutAction | null {
         return { type: 'lock' }
       case 'KeyA':
         return { type: 'toggleAi' }
+      case 'KeyG':
+        return { type: 'toggleLog' }
     }
   }
 

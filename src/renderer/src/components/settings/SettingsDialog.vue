@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {
   Bot,
+  FolderOpen,
   Keyboard,
   Lock,
   Monitor,
@@ -8,6 +9,7 @@ import {
   Palette,
   RefreshCw,
   RotateCcw,
+  ScrollText,
   Settings2,
   Sun,
   SquareTerminal,
@@ -36,6 +38,7 @@ import { useAiStore } from '../../stores/ai'
 import { useSecurityStore } from '../../stores/security'
 import { useUpdateStore } from '../../stores/updates'
 import { useAppStore } from '../../stores/app'
+import { useLoggingStore } from '../../stores/logging'
 
 const emit = defineEmits<{ shortcuts: [] }>()
 
@@ -44,6 +47,7 @@ const ai = useAiStore()
 const security = useSecurityStore()
 const updates = useUpdateStore()
 const app = useAppStore()
+const logging = useLoggingStore()
 
 const a = computed(() => settings.appearance)
 const set = <K extends keyof AppearanceSettings>(key: K, value: AppearanceSettings[K]): void =>
@@ -52,6 +56,7 @@ const set = <K extends keyof AppearanceSettings>(key: K, value: AppearanceSettin
 const sections: { id: SettingsSection; label: string; icon: typeof Palette }[] = [
   { id: 'appearance', label: 'Appearance', icon: Palette },
   { id: 'terminal', label: 'Terminal', icon: SquareTerminal },
+  { id: 'logs', label: 'Session logs', icon: ScrollText },
   { id: 'more', label: 'More settings', icon: Settings2 }
 ]
 
@@ -106,6 +111,7 @@ const baseKeys = [
 
 const fonts = ref<string[]>([])
 onMounted(() => {
+  void logging.init()
   fonts.value = installedFonts(FONT_SUGGESTIONS)
   dialog.value?.focus()
 })
@@ -536,6 +542,96 @@ function numberFrom(event: Event): number {
         </section>
 
         <!-- ---------------------------------------------------------------- -->
+        <section v-else-if="settings.section === 'logs'" class="settings__content">
+          <p class="settings__hint settings__hint--tight">
+            Record what a terminal shows to a file. Start or stop it for the current tab with
+            Ctrl+Shift+G or the Log button in the status bar; tabs being logged show REC.
+          </p>
+
+          <h3>When to log</h3>
+          <label class="check">
+            <input
+              type="checkbox"
+              :checked="logging.settings.autoStart"
+              data-testid="log-auto-start"
+              @change="
+                logging.updateSettings({ autoStart: ($event.target as HTMLInputElement).checked })
+              "
+            />
+            Log every new terminal automatically (local shells and SSH)
+          </label>
+
+          <h3>Folder</h3>
+          <div class="log-folder">
+            <code class="log-folder__path" data-testid="log-directory">{{
+              logging.resolvedDirectory
+            }}</code>
+            <button class="mt-btn" data-testid="log-choose-dir" @click="logging.chooseDirectory()">
+              Choose…
+            </button>
+            <button
+              v-if="logging.settings.directory"
+              class="mt-btn"
+              data-testid="log-default-dir"
+              @click="logging.updateSettings({ directory: '' })"
+            >
+              Use default
+            </button>
+            <button class="mt-btn" title="Open the logs folder" @click="logging.reveal()">
+              <FolderOpen :size="13" class="inline-icon" /> Open
+            </button>
+          </div>
+          <p class="settings__hint">
+            Files are named after the tab and the time logging started, for example
+            <code>PowerShell_2026-12-15_17-53-51.log</code>. Changes apply to logs started after.
+          </p>
+
+          <h3>Format</h3>
+          <div class="segmented" role="radiogroup" aria-label="Log format">
+            <button
+              class="segmented__item"
+              :class="{ 'segmented__item--on': logging.settings.format === 'text' }"
+              role="radio"
+              :aria-checked="logging.settings.format === 'text'"
+              data-testid="log-format-text"
+              @click="logging.updateSettings({ format: 'text' })"
+            >
+              Plain text
+            </button>
+            <button
+              class="segmented__item"
+              :class="{ 'segmented__item--on': logging.settings.format === 'raw' }"
+              role="radio"
+              :aria-checked="logging.settings.format === 'raw'"
+              data-testid="log-format-raw"
+              @click="logging.updateSettings({ format: 'raw' })"
+            >
+              Raw (with colours)
+            </button>
+          </div>
+          <p class="settings__hint">
+            {{
+              logging.settings.format === 'text'
+                ? 'Colours and control codes removed; reads in any editor.'
+                : 'Exactly what the shell sent. Replay it in a terminal with cat (or type on Windows).'
+            }}
+          </p>
+          <label class="check" :class="{ 'check--off': logging.settings.format === 'raw' }">
+            <input
+              type="checkbox"
+              :checked="logging.settings.timestamps"
+              :disabled="logging.settings.format === 'raw'"
+              data-testid="log-timestamps"
+              @change="
+                logging.updateSettings({ timestamps: ($event.target as HTMLInputElement).checked })
+              "
+            />
+            Start each line with the time (plain text only)
+          </label>
+          <p v-if="logging.message" class="settings__hint" role="status">{{ logging.message }}</p>
+        </section>
+
+        <!-- ---------------------------------------------------------------- -->
         <section v-else class="settings__content">
           <div class="link-row">
             <Bot :size="18" />
@@ -941,6 +1037,26 @@ function numberFrom(event: Event): number {
 }
 .check input {
   accent-color: var(--accent);
+}
+
+.check--off {
+  opacity: 0.6;
+}
+.log-folder {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.log-folder__path {
+  flex: 1;
+  min-width: 0;
+  padding: 5px 8px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .link-row {

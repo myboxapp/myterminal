@@ -117,6 +117,10 @@ export class PtyManager {
     return session && session.sink.ownerId === ownerId ? session : null
   }
 
+  owns(sessionId: string, ownerId: number): boolean {
+    return this.owned(sessionId, ownerId) !== null
+  }
+
   write(sessionId: string, data: string, ownerId: number): void {
     this.owned(sessionId, ownerId)?.pty.write(data)
   }

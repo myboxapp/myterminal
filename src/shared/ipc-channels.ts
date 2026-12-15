@@ -77,7 +77,13 @@ export const IPC_CHANNELS = [
   'ai:send',
   'ai:stop',
   'ai:endChat',
-  'ai:toolResult'
+  'ai:toolResult',
+  'log:state',
+  'log:updateSettings',
+  'log:chooseDirectory',
+  'log:start',
+  'log:stop',
+  'log:reveal'
 ] as const
 
 /** Fire-and-forget channels (renderer sends, main validates, no reply). */
@@ -95,7 +101,8 @@ export const IPC_EVENT_CHANNELS = [
   'update:changed',
   'ai:event',
   'ai:toolRequest',
-  'ai:changed'
+  'ai:changed',
+  'log:changed'
 ] as const
 
 export type IpcChannelName = (typeof IPC_CHANNELS)[number]
