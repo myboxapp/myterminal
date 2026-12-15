@@ -178,6 +178,17 @@ const api = {
     onEvent: (listener: Listener<'ai:event'>) => subscribe('ai:event', listener),
     onToolRequest: (listener: Listener<'ai:toolRequest'>) => subscribe('ai:toolRequest', listener),
     onChanged: (listener: Listener<'ai:changed'>) => subscribe('ai:changed', listener)
+  },
+  logs: {
+    state: () => invoke('log:state', undefined),
+    updateSettings: (patch: IpcRequest<'log:updateSettings'>) =>
+      invoke('log:updateSettings', patch),
+    chooseDirectory: () => invoke('log:chooseDirectory', undefined),
+    start: (sessionId: string, title: string) => invoke('log:start', { sessionId, title }),
+    stop: (sessionId: string) => invoke('log:stop', { sessionId }),
+    reveal: (sessionId?: string) =>
+      invoke('log:reveal', sessionId === undefined ? {} : { sessionId }),
+    onChanged: (listener: Listener<'log:changed'>) => subscribe('log:changed', listener)
   }
 } as const
 

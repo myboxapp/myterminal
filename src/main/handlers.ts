@@ -4,6 +4,7 @@ import { ptyManager } from './pty'
 import { detectShellProfiles } from './pty/shells'
 import { isSafeExternalUrl, isTrustedSender } from './security'
 import { sshManager } from './ssh/service'
+import { autoStartLog, sessionLogs } from './logging/service'
 import { createMainWindow } from './windows'
 
 export function registerIpcHandlers(): void {
@@ -53,15 +54,21 @@ export function registerIpcHandlers(): void {
         sink: {
           ownerId,
           isDestroyed: () => contents.isDestroyed(),
-          data: (id, data) => emit(contents, 'pty:data', { sessionId: id, data }),
-          exit: (id, exitCode, signal) =>
+          data: (id, data) => {
+            sessionLogs.write(id, data)
+            emit(contents, 'pty:data', { sessionId: id, data })
+          },
+          exit: (id, exitCode, signal) => {
+            sessionLogs.stop(id, `process exited with code ${exitCode}`)
             emit(contents, 'pty:exit', {
               sessionId: id,
               exitCode,
               ...(signal ? { signal } : {})
             })
+          }
         }
       })
+      autoStartLog(sessionId, ownerId, profile.name)
       return { sessionId, pid, profileId: profile.id, title: profile.name }
     },
     isTrustedSender
@@ -69,10 +76,14 @@ export function registerIpcHandlers(): void {
 
   handle(
     'pty:kill',
-    ({ sessionId }, event) => ({
-      killed:
-        ptyManager.kill(sessionId, event.sender.id) || sshManager.kill(sessionId, event.sender.id)
-    }),
+    ({ sessionId }, event) => {
+      if (sessionLogs.owner(sessionId) === event.sender.id)
+        sessionLogs.stop(sessionId, 'tab closed')
+      return {
+        killed:
+          ptyManager.kill(sessionId, event.sender.id) || sshManager.kill(sessionId, event.sender.id)
+      }
+    },
     isTrustedSender
   )
 

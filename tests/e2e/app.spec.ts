@@ -6,7 +6,15 @@ import {
   type ElectronApplication,
   type Page
 } from '@playwright/test'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { ShellCraftApi } from '../../src/preload/index'
@@ -63,6 +71,7 @@ test('keeps the renderer locked down', async () => {
     'clipboard',
     'library',
     'links',
+    'logs',
     'pty',
     'security',
     'sftp',
@@ -128,6 +137,79 @@ test('keeps a failed shell open and restarts it on Enter', async () => {
 
   await page.keyboard.press('Enter')
   await expect(page.locator('.tab__dot[data-status="running"]')).toHaveCount(1)
+})
+
+test('finds text in the terminal with a match count', async () => {
+  await page.locator('.xterm').click()
+  const echo = process.platform === 'win32' ? 'Write-Output' : 'echo'
+  await page.keyboard.type(`${echo} needle-a; ${echo} needle-b`)
+  await page.keyboard.press('Enter')
+  await expect.poll(buffer, { timeout: 20_000 }).toMatch(/^needle-b$/m)
+
+  await page.keyboard.press('Control+Shift+F')
+  const input = page.getByTestId('find-input')
+  await expect(input).toBeFocused()
+  await input.fill('needle-')
+  // The typed command line plus the two output lines.
+  await expect(page.getByTestId('find-count')).toHaveText(/^\d of 4$/)
+  await input.fill('needle-b')
+  await expect(page.getByTestId('find-count')).toHaveText(/of 2$/)
+  await input.fill('nothing-here')
+  await expect(page.getByTestId('find-count')).toHaveText('No results')
+  await input.press('Escape')
+  await expect(page.getByTestId('find-bar')).toHaveCount(0)
+})
+
+test('logs a terminal to a file and stops on demand', async () => {
+  const logDir = join(userData, 'my-logs')
+  await page.evaluate(
+    (directory) => (window as unknown as AppWindow).api.logs.updateSettings({ directory }),
+    logDir
+  )
+  await page.locator('.xterm').click()
+  await page.keyboard.press('Control+Shift+G')
+  await expect(page.getByTestId('tab-logging')).toHaveCount(1)
+  await expect(page.getByTestId('log-toggle')).toHaveText(/Logging/)
+
+  const echo = process.platform === 'win32' ? 'Write-Output' : 'echo'
+  await page.keyboard.type(`${echo} logged-ok`)
+  await page.keyboard.press('Enter')
+  await expect.poll(buffer, { timeout: 20_000 }).toMatch(/^logged-ok$/m)
+
+  await page.keyboard.press('Control+Shift+G')
+  await expect(page.getByTestId('tab-logging')).toHaveCount(0)
+  const files = readdirSync(logDir)
+  expect(files).toHaveLength(1)
+  expect(files[0]).toMatch(/_\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}\.log$/)
+  const text = readFileSync(join(logDir, files[0]!), 'utf8')
+  expect(text).toMatch(/^logged-ok$/m)
+  expect(text).toContain('--- stopped')
+  // Plain text: no escape sequences left.
+  expect(text).not.toContain('\x1b')
+})
+
+test('auto-starts logs for new terminals when enabled in settings', async () => {
+  const logDir = join(userData, 'auto-logs')
+  await page.evaluate(
+    (directory) => (window as unknown as AppWindow).api.logs.updateSettings({ directory }),
+    logDir
+  )
+  await page.keyboard.press('Control+,')
+  await page.getByTestId('settings-section-logs').click()
+  await expect(page.getByTestId('log-directory')).toHaveText(logDir)
+  await page.getByTestId('log-auto-start').check()
+  await page.keyboard.press('Escape')
+
+  await page.locator('.xterm').click()
+  await page.keyboard.press('Control+Shift+T')
+  await expect(page.getByTestId('tab-logging')).toHaveCount(1)
+  expect(readdirSync(logDir)).toHaveLength(1)
+  // Closing the tab finishes its log.
+  await page.keyboard.press('Control+Shift+W')
+  await expect(page.getByTestId('tab-logging')).toHaveCount(0)
+  await expect
+    .poll(() => readFileSync(join(logDir, readdirSync(logDir)[0]!), 'utf8'))
+    .toContain('--- tab closed')
 })
 
 test('saves a command to the library, finds it and runs it with placeholders', async () => {
