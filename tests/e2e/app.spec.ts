@@ -9,11 +9,11 @@ import {
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { ShellCraftApi } from '../../src/preload/index'
+import type { ShelltronApi } from '../../src/preload/index'
 
 type AppWindow = Window & {
-  api: ShellCraftApi
-  __shellcraft: { activeBufferText: () => string; tabCount: () => number }
+  api: ShelltronApi
+  __shelltron: { activeBufferText: () => string; tabCount: () => number }
 }
 
 let app: ElectronApplication
@@ -22,21 +22,21 @@ let userData: string
 
 test.beforeEach(async () => {
   // A fresh profile (and library database) for every test.
-  userData = mkdtempSync(join(tmpdir(), 'shellcraft-e2e-'))
+  userData = mkdtempSync(join(tmpdir(), 'shelltron-e2e-'))
   app = await electron.launch({
     args: ['.', ...(process.platform === 'linux' && process.env.CI ? ['--no-sandbox'] : [])],
     env: {
       ...process.env,
-      SHELLCRAFT_TEST: '1',
-      SHELLCRAFT_USER_DATA: userData,
+      SHELLTRON_TEST: '1',
+      SHELLTRON_USER_DATA: userData,
       // Shell history is read from here (see the history import test).
       ...(process.platform === 'win32' ? { APPDATA: userData } : { HOME: userData })
     }
   })
   page = await app.firstWindow()
-  await expect(page).toHaveTitle('ShellCraft')
+  await expect(page).toHaveTitle('Shelltron')
   await expect(page.locator('.xterm')).toHaveCount(1)
-  await page.waitForFunction(() => '__shellcraft' in window)
+  await page.waitForFunction(() => '__shelltron' in window)
 })
 
 test.afterEach(async () => {
@@ -45,7 +45,7 @@ test.afterEach(async () => {
 })
 
 const buffer = (): Promise<string> =>
-  page.evaluate(() => (window as unknown as AppWindow).__shellcraft.activeBufferText())
+  page.evaluate(() => (window as unknown as AppWindow).__shelltron.activeBufferText())
 
 test('keeps the renderer locked down', async () => {
   const nodeGlobals = await page.evaluate(() => {
@@ -241,7 +241,7 @@ test('edits variables in the editor and fills lists, secrets and built-ins', asy
   await page.keyboard.press('Escape')
   await expect(dialog).toBeHidden()
   const remembered = await page.evaluate(() =>
-    localStorage.getItem('shellcraft.library.placeholderValues')
+    localStorage.getItem('shelltron.library.placeholderValues')
   )
   expect(remembered).toContain('prod')
   expect(remembered).not.toContain('s3cret')
@@ -303,13 +303,13 @@ test('exports the library to a file and merges it back in', async () => {
   })
   await expect(page.locator('[data-folder-name="Deploy"]')).toBeVisible()
 
-  const file = join(userData, 'backup.shellcraft')
+  const file = join(userData, 'backup.shelltron')
   await stubDialogs(file)
   await page.getByTestId('library-menu').click()
   await page.getByRole('menuitem', { name: 'Export library...' }).click()
   await expect(page.getByTestId('library-notice')).toContainText('Exported 1 item')
   const exported = JSON.parse(readFileSync(file, 'utf8')) as { format: string; items: unknown[] }
-  expect(exported.format).toBe('shellcraft')
+  expect(exported.format).toBe('shelltron')
   expect(exported.items).toHaveLength(1)
 
   // Delete the folder, then bring it back from the file.

@@ -3,7 +3,7 @@ import type { Agent, TurnContext } from './types'
 
 /**
  * Any OpenAI-compatible chat completions endpoint: Ollama, LM Studio, OpenAI,
- * OpenRouter, DeepSeek... ShellCraft runs the tool loop itself. The conversation
+ * OpenRouter, DeepSeek... Shelltron runs the tool loop itself. The conversation
  * is kept in memory for the chat.
  */
 

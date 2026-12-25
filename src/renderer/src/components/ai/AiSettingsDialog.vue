@@ -59,18 +59,18 @@ const snippets = computed(() => {
   return [
     {
       name: 'Claude Code',
-      text: `claude mcp add --transport http shellcraft ${ext.url} --header "Authorization: Bearer ${ext.token}"`
+      text: `claude mcp add --transport http shelltron ${ext.url} --header "Authorization: Bearer ${ext.token}"`
     },
     {
       name: 'Codex (~/.codex/config.toml)',
-      text: `[mcp_servers.shellcraft]\nurl = "${ext.url}"\nhttp_headers = { Authorization = "Bearer ${ext.token}" }`
+      text: `[mcp_servers.shelltron]\nurl = "${ext.url}"\nhttp_headers = { Authorization = "Bearer ${ext.token}" }`
     },
     {
       name: 'Other clients (JSON)',
       text: JSON.stringify(
         {
           mcpServers: {
-            shellcraft: {
+            shelltron: {
               type: 'http',
               url: ext.url,
               headers: { Authorization: `Bearer ${ext.token}` }
@@ -244,7 +244,7 @@ function copy(text: string): void {
         </ul>
         <p class="hint">
           CLI connections use the login you already have in that CLI (sign in once in a terminal).
-          ShellCraft adds no account or service of its own.
+          Shelltron adds no account or service of its own.
         </p>
       </section>
 
@@ -257,7 +257,7 @@ function copy(text: string): void {
             data-testid="ai-external"
             @change="setExternal"
           />
-          Let AI tools running outside ShellCraft (Claude Code, Codex... in any terminal) use these
+          Let AI tools running outside Shelltron (Claude Code, Codex... in any terminal) use these
           terminals
         </label>
         <template v-if="external">
@@ -265,7 +265,7 @@ function copy(text: string): void {
             Endpoint <code>{{ external.url }}</code> (this computer only). Commands still follow the
             permission setting above.
             <template v-if="!external.persistent">
-              The token changes when ShellCraft restarts (no keyring to save it).
+              The token changes when Shelltron restarts (no keyring to save it).
             </template>
           </p>
           <div v-for="s in snippets" :key="s.name" class="snippet">

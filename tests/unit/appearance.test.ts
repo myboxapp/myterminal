@@ -38,8 +38,8 @@ describe('terminal schemes', () => {
   it('have unique ids and complete, valid colours', () => {
     const ids = TERMINAL_SCHEMES.map((s) => s.id)
     expect(new Set(ids).size).toBe(ids.length)
-    expect(ids).toContain('shellcraft-dark')
-    expect(ids).toContain('shellcraft-light')
+    expect(ids).toContain('shelltron-dark')
+    expect(ids).toContain('shelltron-light')
     for (const s of TERMINAL_SCHEMES) {
       for (const key of COLOR_KEYS)
         expect(s.colors[key], `${s.id}.${key}`).toMatch(/^#[0-9a-f]{6}$/)
@@ -47,7 +47,7 @@ describe('terminal schemes', () => {
   })
 
   it('classifies light and dark backgrounds', () => {
-    expect(isLight(findScheme('shellcraft-light')!.colors.background)).toBe(true)
+    expect(isLight(findScheme('shelltron-light')!.colors.background)).toBe(true)
     expect(isLight(findScheme('solarized-light')!.colors.background)).toBe(true)
     expect(isLight(findScheme('dracula')!.colors.background)).toBe(false)
     expect(isLight(findScheme('nord')!.colors.background)).toBe(false)
@@ -155,8 +155,8 @@ describe('resolving', () => {
   })
 
   it('picks the scheme: auto follows the mode, custom uses custom colours', () => {
-    expect(resolveScheme(base, 'dark')).toEqual(findScheme('shellcraft-dark')!.colors)
-    expect(resolveScheme(base, 'light')).toEqual(findScheme('shellcraft-light')!.colors)
+    expect(resolveScheme(base, 'dark')).toEqual(findScheme('shelltron-dark')!.colors)
+    expect(resolveScheme(base, 'light')).toEqual(findScheme('shelltron-light')!.colors)
     expect(resolveScheme({ ...base, terminalScheme: 'nord' }, 'light')).toEqual(
       findScheme('nord')!.colors
     )
@@ -196,6 +196,13 @@ describe('resolving', () => {
 })
 
 describe('settings shortcut', () => {
+  it('keeps a built-in scheme saved under the old app name', () => {
+    expect(normalizeAppearance({ terminalScheme: 'shellcraft-light' }).terminalScheme).toBe(
+      'shelltron-light'
+    )
+    expect(normalizeAppearance({ terminalScheme: 'nope' }).terminalScheme).toBe('auto')
+  })
+
   it('opens with Ctrl+,', () => {
     expect(
       matchShortcut({

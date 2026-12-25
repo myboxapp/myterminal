@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /* global process */
 // A stand-in for `codex app-server` in unit tests: JSON-RPC over stdio. A turn
-// calls ShellCraft's list_terminals dynamic tool and answers with its result.
+// calls Shelltron's list_terminals dynamic tool and answers with its result.
 import { createInterface } from 'node:readline'
 
 const signedIn = process.env.FAKE_CODEX_SIGNED_IN !== '0'
