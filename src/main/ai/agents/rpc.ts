@@ -30,7 +30,7 @@ export class JsonRpcProcess {
   closed = false
   onNotification: (method: string, params: unknown) => void = () => {}
   onRequest: (method: string, params: unknown) => Promise<unknown> | unknown = () => {
-    throw new RpcError('Not supported by ShellCraft', -32601)
+    throw new RpcError('Not supported by Shelltron', -32601)
   }
   onClose: (error: Error) => void = () => {}
 

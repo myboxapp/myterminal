@@ -54,7 +54,7 @@ export function deriveMasterKey(password: string, params: KdfParams): Promise<Bu
   })
 }
 
-// The 'myterminal/...' labels below predate the rename to ShellCraft. They are part of
+// The 'myterminal/...' labels below are the app's first name. They are part of
 // how existing encrypted libraries were made: changing them would lock users out.
 function subkey(masterKey: Buffer, purpose: 'db' | 'wrap'): Buffer {
   return Buffer.from(

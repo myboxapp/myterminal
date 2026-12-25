@@ -4,7 +4,7 @@ import { z } from 'zod'
  * AI assistant: a chat sidebar whose model is an AI CLI the user is already
  * signed in to (Claude Code, Codex, Antigravity, Gemini) or an OpenAI-compatible
  * endpoint (Ollama, LM Studio, OpenAI, OpenRouter...). The model sees and drives
- * the user's terminals through ShellCraft's terminal tools, served to CLIs over a
+ * the user's terminals through Shelltron's terminal tools, served to CLIs over a
  * loopback MCP server.
  */
 
@@ -104,7 +104,7 @@ export const aiSettingsSchema = z.object({
   connections: z.array(aiConnectionSchema),
   defaultConnectionId: z.string().nullable(),
   approval: z.enum(APPROVAL_MODES),
-  /** Lets AI clients outside ShellCraft (Claude Code, Codex... in any terminal) use the tools. */
+  /** Lets AI clients outside Shelltron (Claude Code, Codex... in any terminal) use the tools. */
   externalMcp: z.boolean()
 })
 export type AiSettings = z.infer<typeof aiSettingsSchema>
@@ -126,7 +126,7 @@ export const aiModelSchema = z.object({
 })
 export type AiModel = z.infer<typeof aiModelSchema>
 
-/** What ShellCraft found out about a connection: is it installed, signed in, which models. */
+/** What Shelltron found out about a connection: is it installed, signed in, which models. */
 export const aiInspectSchema = z.object({
   connectionId: z.string(),
   path: z.string().nullable(),
@@ -158,7 +158,7 @@ export const aiChatEventSchema = z.discriminatedUnion('type', [
   /** The agent's own conversation id, passed back to resume on the next message. */
   z.object({ type: z.literal('session'), sessionId: z.string().max(200) }),
   z.object({ type: z.literal('text'), text: z.string() }),
-  /** Something the agent did with its own tools (not ShellCraft's). */
+  /** Something the agent did with its own tools (not Shelltron's). */
   z.object({
     type: z.literal('activity'),
     id: z.string().max(200),
@@ -240,7 +240,7 @@ export const TERMINAL_TOOLS: ToolDefinition[] = [
   {
     name: 'list_terminals',
     description:
-      'List the open terminals in this ShellCraft window: id, title, local shell or SSH server, whether it is running, and which one the user is looking at. Call this first; ids change when tabs are reopened.',
+      'List the open terminals in this Shelltron window: id, title, local shell or SSH server, whether it is running, and which one the user is looking at. Call this first; ids change when tabs are reopened.',
     inputSchema: { type: 'object', properties: {}, additionalProperties: false }
   },
   {
@@ -306,8 +306,8 @@ export const TERMINAL_TOOLS: ToolDefinition[] = [
   }
 ]
 
-export const AI_SYSTEM_PROMPT = `You are the AI assistant built into ShellCraft, a desktop terminal app.
-The user's terminals (local shells and SSH sessions) are available to you only through the "shellcraft" tools:
+export const AI_SYSTEM_PROMPT = `You are the AI assistant built into Shelltron, a desktop terminal app.
+The user's terminals (local shells and SSH sessions) are available to you only through the "shelltron" tools:
 list_terminals, read_terminal, run_command, send_input and open_terminal.
 - Start with list_terminals to see what is open, and read_terminal to see context before acting.
 - Run commands in the terminal the user means (usually the active one, or the SSH server they name). Never guess on a production server: ask.

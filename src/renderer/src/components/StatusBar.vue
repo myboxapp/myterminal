@@ -131,7 +131,7 @@ const left = computed(() => {
       <button
         v-if="updates.status?.state === 'downloaded'"
         class="status__btn status__btn--on"
-        :title="`ShellCraft ${updates.status.version} is ready. Restart to install it (open terminals will close). It also installs the next time you quit.`"
+        :title="`Shelltron ${updates.status.version} is ready. Restart to install it (open terminals will close). It also installs the next time you quit.`"
         data-testid="update-install"
         @click="updates.install()"
       >
@@ -149,7 +149,7 @@ const left = computed(() => {
           v-if="updates.status?.state === 'checking'"
           :size="12"
           class="status__spin"
-        />ShellCraft {{ app.info.version }}
+        />Shelltron {{ app.info.version }}
       </button>
     </span>
   </footer>

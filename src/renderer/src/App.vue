@@ -155,7 +155,7 @@ onMounted(async () => {
   remote.init()
   void ai.init()
   if (app.info?.testMode) {
-    ;(window as unknown as { __shellcraft: unknown }).__shellcraft = {
+    ;(window as unknown as { __shelltron: unknown }).__shelltron = {
       activeBufferText: () =>
         store.activeTab ? store.registry.bufferText(store.activeTab.sessionId) : '',
       tabCount: () => document.querySelectorAll('[data-testid="tab"]').length,

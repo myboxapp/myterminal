@@ -15,7 +15,7 @@ export function createMainWindow(): BrowserWindow {
     minWidth: 720,
     minHeight: 480,
     show: false,
-    title: 'ShellCraft',
+    title: 'Shelltron',
     // The installed exe carries the icon too, but `npm run dev` runs electron.exe,
     // and Linux windows have no exe icon: set it on the window as well.
     icon: process.platform === 'win32' ? iconIco : iconPng,

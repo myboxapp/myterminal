@@ -12,14 +12,14 @@ import { migrateLegacyUserData } from './migrate/legacy-data'
 import { registerAiHandlers, startAi, stopAi } from './ai/service'
 
 // Tests run against a throwaway profile so they never touch a real library.
-if (process.env['SHELLCRAFT_TEST'] === '1' && process.env['SHELLCRAFT_USER_DATA']) {
-  app.setPath('userData', process.env['SHELLCRAFT_USER_DATA'])
+if (process.env['SHELLTRON_TEST'] === '1' && process.env['SHELLTRON_USER_DATA']) {
+  app.setPath('userData', process.env['SHELLTRON_USER_DATA'])
 } else {
-  // The app was called MyTerminal before; bring its library and settings along.
+  // The app was called ShellCraft, and MyTerminal before that; bring its library and settings along.
   try {
     migrateLegacyUserData(app.getPath('appData'), app.getPath('userData'))
   } catch (error) {
-    console.error('Could not move MyTerminal data to ShellCraft:', error)
+    console.error('Could not move data from the earlier app name to Shelltron:', error)
   }
 }
 
@@ -38,7 +38,7 @@ if (!app.requestSingleInstanceLock()) {
   app.on('web-contents-created', (_event, contents) => hardenWebContents(contents))
 
   void app.whenReady().then(async () => {
-    app.setAppUserModelId('io.github.myboxapp.shellcraft')
+    app.setAppUserModelId('io.github.myboxapp.shelltron')
     // No application menu: its default accelerators (Ctrl+R reload, Ctrl+W close,
     // Ctrl+Shift+I devtools...) would steal keys that belong to the shell.
     Menu.setApplicationMenu(null)
@@ -53,7 +53,7 @@ if (!app.requestSingleInstanceLock()) {
       await startVault()
     } catch (error) {
       dialog.showErrorBox(
-        'ShellCraft cannot open its library',
+        'Shelltron cannot open its library',
         error instanceof Error ? error.message : String(error)
       )
       app.exit(1)

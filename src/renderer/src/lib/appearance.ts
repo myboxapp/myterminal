@@ -134,11 +134,11 @@ function scheme(
 
 // prettier-ignore
 export const TERMINAL_SCHEMES: TerminalScheme[] = [
-  scheme('shellcraft-dark', 'ShellCraft Dark',
+  scheme('shelltron-dark', 'Shelltron Dark',
     { background: '#1b1d23', foreground: '#e4e6eb', cursor: '#5b9dff', selection: '#3a4a66' },
     ['#2c2f38', '#f2555a', '#4cc38a', '#f2b84b', '#5b9dff', '#c58af9', '#4fc8d9', '#d0d3da',
      '#5c6170', '#ff7a7e', '#6fdca7', '#ffd27a', '#82b5ff', '#dcb0ff', '#7ee0ec', '#ffffff']),
-  scheme('shellcraft-light', 'ShellCraft Light',
+  scheme('shelltron-light', 'Shelltron Light',
     { background: '#fbfbfc', foreground: '#24262c', cursor: '#2f6fdb', selection: '#c9dcfb' },
     ['#24262c', '#c8303a', '#1f8a55', '#a86f00', '#2f6fdb', '#8c4fd1', '#13808f', '#c4c7cf',
      '#6b7080', '#e0464f', '#27a567', '#c48a10', '#4a86ef', '#a56be6', '#1a9cad', '#ffffff']),
@@ -179,6 +179,12 @@ export const TERMINAL_SCHEMES: TerminalScheme[] = [
     ['#272822', '#f92672', '#a6e22e', '#f4bf75', '#66d9ef', '#ae81ff', '#a1efe4', '#f8f8f2',
      '#75715e', '#f92672', '#a6e22e', '#f4bf75', '#66d9ef', '#ae81ff', '#a1efe4', '#f9f8f5'])
 ]
+
+/** Scheme ids saved while the app was called ShellCraft. */
+const RENAMED_SCHEMES: Record<string, string> = {
+  'shellcraft-dark': 'shelltron-dark',
+  'shellcraft-light': 'shelltron-light'
+}
 
 export function findScheme(id: string): TerminalScheme | undefined {
   return TERMINAL_SCHEMES.find((s) => s.id === id)
@@ -288,13 +294,10 @@ export function normalizeAppearance(raw: unknown): AppearanceSettings {
   const d = defaultAppearance()
   if (!raw || typeof raw !== 'object') return d
   const r = raw as Record<string, unknown>
+  const saved = typeof r['terminalScheme'] === 'string' ? r['terminalScheme'] : ''
+  const id = RENAMED_SCHEMES[saved] ?? saved
   const scheme =
-    typeof r['terminalScheme'] === 'string' &&
-    (r['terminalScheme'] === 'auto' ||
-      r['terminalScheme'] === 'custom' ||
-      findScheme(r['terminalScheme']))
-      ? r['terminalScheme']
-      : d.terminalScheme
+    id === 'auto' || id === 'custom' || findScheme(id) !== undefined ? id : d.terminalScheme
   const family =
     typeof r['fontFamily'] === 'string'
       ? r['fontFamily']
@@ -318,10 +321,10 @@ export function normalizeAppearance(raw: unknown): AppearanceSettings {
   }
 }
 
-export const APPEARANCE_KEY = 'shellcraft.appearance'
+export const APPEARANCE_KEY = 'shelltron.appearance'
 /** Saved by earlier versions (status bar toggle and Ctrl+=/-). */
-export const LEGACY_THEME_KEY = 'shellcraft.theme'
-export const LEGACY_FONT_KEY = 'shellcraft.fontSize'
+export const LEGACY_THEME_KEY = 'shelltron.theme'
+export const LEGACY_FONT_KEY = 'shelltron.fontSize'
 
 /** Minimal Storage surface, so tests can pass a Map-backed fake. */
 export interface KeyValueStorage {

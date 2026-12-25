@@ -67,8 +67,8 @@ export type ChatEntry =
       output: string
     }
 
-const PANEL_KEY = 'shellcraft.aiPanel'
-const CONNECTION_KEY = 'shellcraft.aiConnection'
+const PANEL_KEY = 'shelltron.aiPanel'
+const CONNECTION_KEY = 'shelltron.aiConnection'
 
 const ACTION_LABELS: Record<TerminalToolName, string> = {
   list_terminals: 'Listed terminals',
@@ -640,7 +640,7 @@ export const useAiStore = defineStore('ai', () => {
     if (writes && approval.value === 'readOnly') {
       live().status = 'denied'
       reply({
-        text: 'Refused: ShellCraft AI is in read-only mode. Tell the user what to run instead.',
+        text: 'Refused: Shelltron AI is in read-only mode. Tell the user what to run instead.',
         isError: true
       })
       return

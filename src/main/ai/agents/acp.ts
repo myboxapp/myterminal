@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { AI_SYSTEM_PROMPT, type AiModel } from '@shared/ai'
 import { JsonRpcProcess } from './rpc'
-import { isShellCraftTool, MCP_SERVER_NAME, type Agent, type TurnContext } from './types'
+import { isShelltronTool, MCP_SERVER_NAME, type Agent, type TurnContext } from './types'
 
 /**
  * Agents that speak the Agent Client Protocol over stdio: Antigravity
@@ -15,7 +15,7 @@ const PROTOCOL_VERSION = 1
 const CLIENT = {
   protocolVersion: PROTOCOL_VERSION,
   clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false },
-  clientInfo: { name: 'shellcraft', title: 'ShellCraft', version: '1.0.0' }
+  clientInfo: { name: 'shelltron', title: 'Shelltron', version: '1.0.0' }
 }
 
 interface SelectValue {
@@ -97,8 +97,8 @@ export function choosePermission(params: unknown): string | null {
   const options = Array.isArray(p?.options) ? p.options : []
   const call = p?.toolCall
   const label = `${call?.name ?? ''} ${call?.title ?? ''} ${call?.toolCallId ?? ''}`
-  // Our own tools ask the user in ShellCraft; anything else the agent wants to do itself is refused.
-  const ours = isShellCraftTool(label)
+  // Our own tools ask the user in Shelltron; anything else the agent wants to do itself is refused.
+  const ours = isShelltronTool(label)
   const kinds = ours ? ['allow_once', 'allow_always'] : ['reject_once', 'reject_always']
   for (const kind of kinds) {
     const option = options.find((o) => o.kind === kind && o.optionId)
@@ -145,7 +145,7 @@ export async function acpCatalog(
   args: string[],
   env: NodeJS.ProcessEnv
 ): Promise<AiModel[]> {
-  const dir = await mkdtemp(join(tmpdir(), 'shellcraft-acp-'))
+  const dir = await mkdtemp(join(tmpdir(), 'shelltron-acp-'))
   let rpc: JsonRpcProcess | null = null
   try {
     rpc = (await startAcp(name, executable, args, { cwd: dir, env })).rpc
@@ -194,7 +194,7 @@ export class AcpAgent implements Agent {
           outcome: optionId ? { outcome: 'selected', optionId } : { outcome: 'cancelled' }
         }
       }
-      throw new Error('Not supported by ShellCraft')
+      throw new Error('Not supported by Shelltron')
     }
     this.rpc = rpc
     this.loadSession = loadSession
@@ -263,8 +263,8 @@ export class AcpAgent implements Agent {
       const id = String(update['toolCallId'] ?? update['title'] ?? '')
       const title = String(update['title'] || this.titles.get(id) || 'Tool')
       this.titles.set(id, title)
-      // ShellCraft's own tools are shown by the sidebar already.
-      if (kind === 'tool_call' && isShellCraftTool(`${title} ${id}`)) this.ownCalls.add(id)
+      // Shelltron's own tools are shown by the sidebar already.
+      if (kind === 'tool_call' && isShelltronTool(`${title} ${id}`)) this.ownCalls.add(id)
       if (this.ownCalls.has(id)) return
       const status = update['status']
       const detail = status === 'failed' ? toolCallText(update['content']) : ''

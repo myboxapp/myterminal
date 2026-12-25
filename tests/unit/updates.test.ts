@@ -43,7 +43,7 @@ describe('updateDisabledReason', () => {
       /portable/
     )
     expect(updateDisabledReason({ ...base, platform: 'linux' })).toMatch(/Windows/)
-    expect(updateDisabledReason({ ...base, vars: { SHELLCRAFT_DISABLE_UPDATES: '1' } })).toMatch(
+    expect(updateDisabledReason({ ...base, vars: { SHELLTRON_DISABLE_UPDATES: '1' } })).toMatch(
       /turned off/
     )
   })

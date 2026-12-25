@@ -9,11 +9,11 @@ import {
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { delimiter, join, resolve } from 'node:path'
-import type { ShellCraftApi } from '../../src/preload/index'
+import type { ShelltronApi } from '../../src/preload/index'
 
 type AppWindow = Window & {
-  api: ShellCraftApi
-  __shellcraft: { activeBufferText: () => string }
+  api: ShelltronApi
+  __shelltron: { activeBufferText: () => string }
 }
 
 let app: ElectronApplication
@@ -35,7 +35,7 @@ function fakeClaudeDir(root: string): string {
 }
 
 test.beforeEach(async () => {
-  userData = mkdtempSync(join(tmpdir(), 'shellcraft-ai-e2e-'))
+  userData = mkdtempSync(join(tmpdir(), 'shelltron-ai-e2e-'))
   const bin = fakeClaudeDir(userData)
   const pathKey = process.platform === 'win32' ? 'Path' : 'PATH'
   const path = process.env[pathKey] ?? process.env['PATH'] ?? ''
@@ -44,14 +44,14 @@ test.beforeEach(async () => {
     env: {
       ...process.env,
       [pathKey]: `${bin}${delimiter}${path}`,
-      SHELLCRAFT_TEST: '1',
-      SHELLCRAFT_USER_DATA: userData,
+      SHELLTRON_TEST: '1',
+      SHELLTRON_USER_DATA: userData,
       ...(process.platform === 'win32' ? { APPDATA: userData } : { HOME: userData })
     }
   })
   page = await app.firstWindow()
   await expect(page.locator('.xterm')).toHaveCount(1)
-  await page.waitForFunction(() => '__shellcraft' in window)
+  await page.waitForFunction(() => '__shelltron' in window)
 })
 
 test.afterEach(async () => {
@@ -60,7 +60,7 @@ test.afterEach(async () => {
 })
 
 const buffer = (): Promise<string> =>
-  page.evaluate(() => (window as unknown as AppWindow).__shellcraft.activeBufferText())
+  page.evaluate(() => (window as unknown as AppWindow).__shelltron.activeBufferText())
 
 test('Claude Code runs a command in the terminal after approval', async () => {
   await page.getByTestId('ai-panel-toggle').click()
@@ -99,7 +99,7 @@ test('read-only mode refuses commands without asking', async () => {
   await page.getByTestId('ai-input').fill('say nope')
   await page.getByTestId('ai-input').press('Enter')
   const panel = page.getByTestId('ai-panel')
-  await expect(panel).toContainText('Not run: Refused: ShellCraft AI is in read-only mode')
+  await expect(panel).toContainText('Not run: Refused: Shelltron AI is in read-only mode')
   await expect(panel.locator('[data-testid="ai-tool"][data-status="denied"]')).toHaveCount(1)
 })
 
@@ -227,5 +227,5 @@ test('saves a message as a prompt and re-runs it from the AI panel', async () =>
   await expect(list).toBeHidden()
   const panel = page.getByTestId('ai-panel')
   await expect(panel.locator('.msg--user')).toHaveText(['please say saved'])
-  await expect(panel).toContainText('Not run: Refused: ShellCraft AI is in read-only mode')
+  await expect(panel).toContainText('Not run: Refused: Shelltron AI is in read-only mode')
 })

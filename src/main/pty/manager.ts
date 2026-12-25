@@ -40,7 +40,7 @@ function cleanEnv(env: NodeJS.ProcessEnv): Record<string, string> {
   }
   out['TERM'] = 'xterm-256color'
   out['COLORTERM'] = 'truecolor'
-  out['TERM_PROGRAM'] = 'ShellCraft'
+  out['TERM_PROGRAM'] = 'Shelltron'
   return out
 }
 

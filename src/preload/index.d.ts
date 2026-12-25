@@ -1,8 +1,8 @@
-import type { ShellCraftApi } from './index'
+import type { ShelltronApi } from './index'
 
 declare global {
   interface Window {
-    api: ShellCraftApi
+    api: ShelltronApi
   }
 }
 

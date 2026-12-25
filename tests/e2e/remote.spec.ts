@@ -10,12 +10,12 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { connect, createServer, type AddressInfo, type Server } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { ShellCraftApi } from '../../src/preload/index'
+import type { ShelltronApi } from '../../src/preload/index'
 import { startTestSshServer, type TestSshServer } from '../helpers/test-ssh-server'
 
 type AppWindow = Window & {
-  api: ShellCraftApi
-  __shellcraft: { activeBufferText: () => string; tabCount: () => number }
+  api: ShelltronApi
+  __shelltron: { activeBufferText: () => string; tabCount: () => number }
 }
 
 let app: ElectronApplication
@@ -25,8 +25,8 @@ let sshRoot: string
 let ssh: TestSshServer
 
 test.beforeEach(async () => {
-  userData = mkdtempSync(join(tmpdir(), 'shellcraft-e2e-'))
-  sshRoot = mkdtempSync(join(tmpdir(), 'shellcraft-sftp-'))
+  userData = mkdtempSync(join(tmpdir(), 'shelltron-e2e-'))
+  sshRoot = mkdtempSync(join(tmpdir(), 'shelltron-sftp-'))
   // The server's home folder ("/home") with one file in it.
   mkdirSync(join(sshRoot, 'home'))
   writeFileSync(join(sshRoot, 'home', 'hello.txt'), 'hello from the server\n')
@@ -35,8 +35,8 @@ test.beforeEach(async () => {
     args: ['.', ...(process.platform === 'linux' && process.env.CI ? ['--no-sandbox'] : [])],
     env: {
       ...process.env,
-      SHELLCRAFT_TEST: '1',
-      SHELLCRAFT_USER_DATA: userData,
+      SHELLTRON_TEST: '1',
+      SHELLTRON_USER_DATA: userData,
       HOME: userData,
       USERPROFILE: userData,
       SSH_AUTH_SOCK: ''
@@ -44,7 +44,7 @@ test.beforeEach(async () => {
   })
   page = await app.firstWindow()
   await expect(page.locator('.xterm')).toHaveCount(1)
-  await page.waitForFunction(() => '__shellcraft' in window)
+  await page.waitForFunction(() => '__shelltron' in window)
 })
 
 test.afterEach(async () => {
@@ -56,7 +56,7 @@ test.afterEach(async () => {
 })
 
 const buffer = (): Promise<string> =>
-  page.evaluate(() => (window as unknown as AppWindow).__shellcraft.activeBufferText())
+  page.evaluate(() => (window as unknown as AppWindow).__shelltron.activeBufferText())
 
 async function typeLine(text: string): Promise<void> {
   await page.keyboard.type(text)
@@ -110,7 +110,7 @@ test('browses, uploads, downloads and deletes files over SFTP', async () => {
   expect(existsSync(join(sshRoot, 'home', 'docs'))).toBe(true)
 
   // Upload a local file.
-  const local = mkdtempSync(join(tmpdir(), 'shellcraft-local-'))
+  const local = mkdtempSync(join(tmpdir(), 'shelltron-local-'))
   try {
     const upload = join(local, 'notes.md')
     writeFileSync(upload, '# notes\n'.repeat(1000))
