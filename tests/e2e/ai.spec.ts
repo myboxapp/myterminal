@@ -253,7 +253,7 @@ test('a prompt whose AI connection is gone sends nothing until another is chosen
   const itemId = saved.data.id
   // Pick up the item saved behind the store's back.
   await page.reload()
-  await page.waitForFunction(() => '__shellcraft' in window)
+  await page.waitForFunction(() => '__shelltron' in window)
 
   const runSaved = async (): Promise<void> => {
     await page.getByTestId('ai-prompts').click()

@@ -71,7 +71,7 @@ export class SessionLogger {
     }
     this.logs.set(options.sessionId, log)
     if (log.filter) {
-      log.pending += `--- ShellCraft log: ${options.title} - started ${started.toLocaleString()} ---\n`
+      log.pending += `--- Shelltron log: ${options.title} - started ${started.toLocaleString()} ---\n`
       this.flush(log)
     }
     this.onChange(log.ownerId, log.sessionId, path)
@@ -164,7 +164,7 @@ export class SessionLogger {
   }
 
   stopAll(): void {
-    for (const log of [...this.logs.values()]) this.close(log, 'ShellCraft closed')
+    for (const log of [...this.logs.values()]) this.close(log, 'Shelltron closed')
   }
 
   get size(): number {

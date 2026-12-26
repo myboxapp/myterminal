@@ -37,7 +37,7 @@ function saveSettings(next: LogSettings): void {
 }
 
 export function defaultLogDirectory(): string {
-  return join(app.getPath('documents'), 'ShellCraft', 'logs')
+  return join(app.getPath('documents'), 'Shelltron', 'logs')
 }
 
 export function resolvedLogDirectory(settings = logSettings()): string {

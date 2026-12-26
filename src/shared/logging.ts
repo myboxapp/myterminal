@@ -12,7 +12,7 @@ export const LOG_FORMATS = ['text', 'raw'] as const
 export type LogFormat = (typeof LOG_FORMATS)[number]
 
 export const logSettingsSchema = z.object({
-  /** Folder for new logs; empty means the default (Documents/ShellCraft/logs). */
+  /** Folder for new logs; empty means the default (Documents/Shelltron/logs). */
   directory: z.string().max(4_096),
   format: z.enum(LOG_FORMATS),
   /** Prefix each line with the time it was written (text format only). */
