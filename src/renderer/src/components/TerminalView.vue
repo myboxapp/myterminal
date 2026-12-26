@@ -42,11 +42,16 @@ onBeforeUnmount(() => {
 .terminal-container {
   position: absolute;
   inset: 0;
-  padding: 6px 0 0 8px;
   overflow: hidden;
 }
 .terminal-container :deep(.terminal-host) {
   width: 100%;
   height: 100%;
+}
+/* xterm's stylesheet gives this empty layer a black background and a scrollbar
+   gutter, which would show in the gap around the text. Its real scrollbar is separate. */
+.terminal-container :deep(.xterm .xterm-viewport) {
+  background-color: transparent;
+  overflow-y: hidden;
 }
 </style>
