@@ -199,3 +199,71 @@ test('scales the interface text and links to the other settings', async () => {
   await expect(page.getByTestId('settings-dialog')).toHaveCount(0)
   await expect(page.locator('[role="dialog"]')).toHaveCount(1)
 })
+
+test('keeps equal gaps beside the terminal text, painted in the terminal colour', async () => {
+  const layout = (): Promise<{ left: number; right: number; background: string }> =>
+    page.evaluate(() => {
+      const host = document.querySelector<HTMLElement>('.terminal-host')!
+      const outer = host.parentElement!.getBoundingClientRect()
+      const text = host.querySelector('.xterm-screen')!.getBoundingClientRect()
+      return {
+        left: text.left - outer.left,
+        right: outer.right - text.right,
+        background: getComputedStyle(host).backgroundColor
+      }
+    })
+  const expectEqualGaps = (): Promise<void> =>
+    expect(async () => {
+      const { left, right } = await layout()
+      expect(left).toBeGreaterThanOrEqual(14)
+      expect(left).toBeLessThan(30)
+      expect(Math.abs(left - right)).toBeLessThanOrEqual(1.5)
+    }).toPass({ timeout: 10_000 })
+
+  await expectEqualGaps()
+  for (const width of [1003, 1010, 1100]) {
+    await app.evaluate(({ BrowserWindow }, w) => {
+      BrowserWindow.getAllWindows()[0]!.setSize(w, 700)
+    }, width)
+    await expect.poll(() => page.evaluate(() => window.innerWidth)).toBeLessThanOrEqual(width)
+    await expectEqualGaps()
+  }
+
+  // Font size changes the column width.
+  await page.locator('.xterm').click()
+  await page.keyboard.press('Control+Equal')
+  await expectEqualGaps()
+
+  // A dark terminal in a light app has no light strip around it.
+  await page.getByTestId('settings-open').click()
+  await page.getByTestId('ui-theme-light').click()
+  await page.getByTestId('settings-section-terminal').click()
+  await page.getByTestId('scheme-dracula').click()
+  await expect.poll(async () => (await layout()).background).toBe('rgb(40, 42, 54)')
+  await page.getByTestId('settings-close').click()
+  await expect(page.getByTestId('settings-dialog')).toHaveCount(0)
+
+  // Check real pixels: xterm's own layers must not show in the gaps either.
+  const box = (await page.locator('.terminal-container').boundingBox())!
+  const gapColours = async (): Promise<string[]> => {
+    const png = (await page.screenshot({ clip: box, scale: 'css' })).toString('base64')
+    return page.evaluate(async (data) => {
+      const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0))
+      const image = await createImageBitmap(new Blob([bytes], { type: 'image/png' }))
+      const ctx = new OffscreenCanvas(image.width, image.height).getContext('2d')!
+      ctx.drawImage(image, 0, 0)
+      const { width: w, height: h } = image
+      const points = [
+        [3, h / 2],
+        [w - 4, h / 2],
+        [w / 2, 2],
+        [w - 4, 2],
+        [w / 2, h - 3]
+      ]
+      return points.map(([x, y]) =>
+        [...ctx.getImageData(Math.floor(x!), Math.floor(y!), 1, 1).data.slice(0, 3)].join()
+      )
+    }, png)
+  }
+  await expect.poll(gapColours).toEqual(Array(5).fill('40,42,54'))
+})

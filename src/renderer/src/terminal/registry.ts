@@ -77,6 +77,7 @@ export class TerminalRegistry {
 
     const element = document.createElement('div')
     element.className = 'terminal-host'
+    element.style.backgroundColor = this.theme.background ?? ''
 
     const handle: TerminalHandle = {
       sessionId,
@@ -139,6 +140,13 @@ export class TerminalRegistry {
       handle.term.open(handle.element)
       handle.opened = true
       this.enableWebgl(handle)
+      // The renderer can apply a new grid size later than fit() (e.g. while hidden).
+      const screen = handle.term.element?.querySelector('.xterm-screen')
+      if (screen) {
+        const observer = new ResizeObserver(() => this.centre(handle))
+        observer.observe(screen)
+        handle.disposers.push(() => observer.disconnect())
+      }
     }
     this.fit(sessionId)
   }
@@ -164,10 +172,25 @@ export class TerminalRegistry {
     const { clientWidth, clientHeight } = handle.element
     if (clientWidth === 0 || clientHeight === 0) return // hidden
     try {
+      // Measure from the stylesheet's minimum gap; the previous one may include leftover space.
+      if (handle.term.element) handle.term.element.style.paddingLeft = ''
       handle.fit.fit()
     } catch {
       // Measuring can fail during teardown.
     }
+    this.centre(handle)
+  }
+
+  /** Splits the width that whole columns can't fill evenly between left and right. */
+  private centre(handle: TerminalHandle): void {
+    const root = handle.term.element
+    const screen = root?.querySelector<HTMLElement>('.xterm-screen')
+    if (!root || !screen || handle.element.clientWidth === 0) return
+    const spare = handle.element.clientWidth - screen.offsetWidth
+    // With no real room to share, the stylesheet's minimum gap applies.
+    root.style.paddingLeft = ''
+    const minimum = parseFloat(getComputedStyle(root).paddingLeft)
+    if (spare / 2 > minimum) root.style.paddingLeft = `${Math.floor(spare / 2)}px`
   }
 
   write(sessionId: string, data: string): void {
@@ -205,7 +228,11 @@ export class TerminalRegistry {
 
   setTheme(theme: ITheme): void {
     this.theme = theme
-    for (const handle of this.handles.values()) handle.term.options.theme = theme
+    for (const handle of this.handles.values()) {
+      handle.term.options.theme = theme
+      // The gap around the text belongs to the terminal, not to the app behind it.
+      handle.element.style.backgroundColor = theme.background ?? ''
+    }
   }
 
   /** Applies font and cursor settings to every terminal, refitting only when metrics change. */
