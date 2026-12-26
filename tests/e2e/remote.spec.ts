@@ -206,6 +206,18 @@ test('saves a local port forward with the server and carries traffic through it'
     await expect(row).toHaveAttribute('data-state', 'active')
     expect(await roundTrip(listenPort, 'ping through the tunnel')).toBe('ping through the tunnel')
 
+    // The address opens in the default browser (stubbed), never in an app window.
+    await app.evaluate(({ shell }) => {
+      const opened: string[] = []
+      ;(globalThis as { __opened?: string[] }).__opened = opened
+      shell.openExternal = async (url) => void opened.push(url)
+    })
+    await row.getByTestId('tunnel-link').click()
+    await expect
+      .poll(() => app.evaluate(() => (globalThis as { __opened?: string[] }).__opened))
+      .toEqual([`http://127.0.0.1:${listenPort}/`])
+    expect(app.windows()).toHaveLength(1)
+
     // Saved with the server.
     const saved = await page.evaluate(async () => {
       const api = (window as unknown as AppWindow).api
@@ -219,6 +231,7 @@ test('saves a local port forward with the server and carries traffic through it'
 
     await row.getByTestId('tunnel-stop').click()
     await expect(row).toHaveAttribute('data-state', 'stopped')
+    await expect(row.getByTestId('tunnel-link')).toHaveCount(0)
     await expect(roundTrip(listenPort, 'x')).rejects.toThrow()
   } finally {
     await new Promise<void>((resolve) => echo.close(() => resolve()))
