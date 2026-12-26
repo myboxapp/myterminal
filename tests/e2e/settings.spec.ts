@@ -21,7 +21,7 @@ interface TermOptions {
   foreground: string
 }
 type AppWindow = Window & {
-  __shellcraft: { activeTerminalOptions: () => TermOptions | null }
+  __shelltron: { activeTerminalOptions: () => TermOptions | null }
 }
 
 let app: ElectronApplication
@@ -29,19 +29,19 @@ let page: Page
 let userData: string
 
 test.beforeEach(async () => {
-  userData = mkdtempSync(join(tmpdir(), 'shellcraft-e2e-'))
+  userData = mkdtempSync(join(tmpdir(), 'shelltron-e2e-'))
   app = await electron.launch({
     args: ['.', ...(process.platform === 'linux' && process.env.CI ? ['--no-sandbox'] : [])],
     env: {
       ...process.env,
-      SHELLCRAFT_TEST: '1',
-      SHELLCRAFT_USER_DATA: userData,
+      SHELLTRON_TEST: '1',
+      SHELLTRON_USER_DATA: userData,
       ...(process.platform === 'win32' ? { APPDATA: userData } : { HOME: userData })
     }
   })
   page = await app.firstWindow()
   await expect(page.locator('.xterm')).toHaveCount(1)
-  await page.waitForFunction(() => '__shellcraft' in window)
+  await page.waitForFunction(() => '__shelltron' in window)
 })
 
 test.afterEach(async () => {
@@ -50,7 +50,7 @@ test.afterEach(async () => {
 })
 
 const termOptions = (): Promise<TermOptions | null> =>
-  page.evaluate(() => (window as unknown as AppWindow).__shellcraft.activeTerminalOptions())
+  page.evaluate(() => (window as unknown as AppWindow).__shelltron.activeTerminalOptions())
 
 test('opens settings with Ctrl+, and the status bar, and closes with Escape', async () => {
   await page.locator('.xterm').click()
@@ -101,11 +101,11 @@ test('applies app theme and terminal colour scheme live, and shares them with ot
     page.keyboard.press('Control+Shift+N')
   ])
   await expect(second.locator('.xterm')).toHaveCount(1)
-  await second.waitForFunction(() => '__shellcraft' in window)
+  await second.waitForFunction(() => '__shelltron' in window)
   await expect(second.locator('html')).toHaveAttribute('data-theme', 'dark')
   const secondBackground = (): Promise<string | undefined> =>
     second.evaluate(
-      () => (window as unknown as AppWindow).__shellcraft.activeTerminalOptions()?.background
+      () => (window as unknown as AppWindow).__shelltron.activeTerminalOptions()?.background
     )
   await expect.poll(secondBackground).toBe('#282a36')
 

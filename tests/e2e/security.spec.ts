@@ -9,11 +9,11 @@ import {
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { ShellCraftApi } from '../../src/preload/index'
+import type { ShelltronApi } from '../../src/preload/index'
 
 type AppWindow = Window & {
-  api: ShellCraftApi
-  __shellcraft: { activeBufferText: () => string; tabCount: () => number }
+  api: ShelltronApi
+  __shelltron: { activeBufferText: () => string; tabCount: () => number }
 }
 
 const PASSWORD = 'e2e master password'
@@ -28,14 +28,14 @@ async function launch(): Promise<void> {
     args: ['.', ...(process.platform === 'linux' && process.env.CI ? ['--no-sandbox'] : [])],
     env: {
       ...process.env,
-      SHELLCRAFT_TEST: '1',
-      SHELLCRAFT_USER_DATA: userData,
+      SHELLTRON_TEST: '1',
+      SHELLTRON_USER_DATA: userData,
       ...(process.platform === 'win32' ? { APPDATA: userData } : { HOME: userData })
     }
   })
   page = await app.firstWindow()
-  await expect(page).toHaveTitle('ShellCraft')
-  await page.waitForFunction(() => '__shellcraft' in window)
+  await expect(page).toHaveTitle('Shelltron')
+  await page.waitForFunction(() => '__shelltron' in window)
 }
 
 async function restart(): Promise<void> {
@@ -43,10 +43,10 @@ async function restart(): Promise<void> {
   await launch()
 }
 
-const dbBytes = () => readFileSync(join(userData, 'shellcraft.db'))
+const dbBytes = () => readFileSync(join(userData, 'shelltron.db'))
 
 test.beforeEach(async () => {
-  userData = mkdtempSync(join(tmpdir(), 'shellcraft-e2e-'))
+  userData = mkdtempSync(join(tmpdir(), 'shelltron-e2e-'))
   await launch()
 })
 
@@ -93,9 +93,7 @@ test('sets a master password, locks, unlocks, and keeps the file encrypted', asy
     (window as unknown as AppWindow).api.library.snapshot()
   )
   expect(whileLocked).toMatchObject({ ok: false, error: { message: 'The library is locked.' } })
-  expect(await page.evaluate(() => (window as unknown as AppWindow).__shellcraft.tabCount())).toBe(
-    1
-  )
+  expect(await page.evaluate(() => (window as unknown as AppWindow).__shelltron.tabCount())).toBe(1)
 
   // Wrong, then right password.
   await page.getByTestId('unlock-password').fill('not the password')

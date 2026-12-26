@@ -12,7 +12,7 @@ export interface TurnContext {
   text: string
   /** The agent's own conversation id to continue, if any. */
   resume: string | null
-  /** ShellCraft's MCP endpoint for this chat. */
+  /** Shelltron's MCP endpoint for this chat. */
   mcp: { url: string; token: string }
   env: NodeJS.ProcessEnv
   signal: AbortSignal
@@ -27,13 +27,13 @@ export interface Agent {
   close(): void
 }
 
-export const MCP_SERVER_NAME = 'shellcraft'
+export const MCP_SERVER_NAME = 'shelltron'
 
 /** Whether a tool name reported by an agent is one of ours (shown by the renderer already). */
-export function isShellCraftTool(name: string): boolean {
-  // Agents label MCP calls differently: "mcp__shellcraft__run_command",
-  // "list_terminals (shellcraft MCP Server)", "MCP Tool list_terminals"...
-  return /shellcraft|\b(list_terminals|read_terminal|run_command|send_input|open_terminal)\b/i.test(
+export function isShelltronTool(name: string): boolean {
+  // Agents label MCP calls differently: "mcp__shelltron__run_command",
+  // "list_terminals (shelltron MCP Server)", "MCP Tool list_terminals"...
+  return /shelltron|\b(list_terminals|read_terminal|run_command|send_input|open_terminal)\b/i.test(
     name
   )
 }

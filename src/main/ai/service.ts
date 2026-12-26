@@ -108,7 +108,7 @@ function callTool(
     return Promise.resolve({ text: `Unknown tool ${name}`, isError: true })
   }
   const contents = targetContents(caller)
-  if (!contents) return Promise.resolve({ text: 'No ShellCraft window is open.', isError: true })
+  if (!contents) return Promise.resolve({ text: 'No Shelltron window is open.', isError: true })
   const chat = caller.chatId ? chats.get(caller.chatId) : null
   if (caller.chatId && (!chat || !chat.controller || chat.controller.signal.aborted)) {
     return Promise.resolve({ text: 'The user stopped this request.', isError: true })
@@ -117,7 +117,7 @@ function callTool(
   return new Promise((resolve) => {
     const timer = setTimeout(() => {
       pendingTools.delete(requestId)
-      resolve({ text: 'Timed out waiting for ShellCraft.', isError: true })
+      resolve({ text: 'Timed out waiting for Shelltron.', isError: true })
     }, TOOL_TIMEOUT_MS)
     pendingTools.set(requestId, { contentsId: contents.id, chatId: caller.chatId, resolve, timer })
     emit(contents, 'ai:toolRequest', {

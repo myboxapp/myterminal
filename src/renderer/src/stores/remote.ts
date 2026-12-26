@@ -25,7 +25,7 @@ export interface FilesState {
   pathDraft: string
 }
 
-const PANEL_KEY = 'shellcraft.remotePanel'
+const PANEL_KEY = 'shelltron.remotePanel'
 
 /**
  * SFTP and port forwarding for SSH tabs. Both ride on the tab's own

@@ -10,9 +10,9 @@ let legacy: string
 let current: string
 
 beforeEach(() => {
-  appData = mkdtempSync(join(tmpdir(), 'shellcraft-migrate-'))
+  appData = mkdtempSync(join(tmpdir(), 'shelltron-migrate-'))
   legacy = join(appData, 'MyTerminal')
-  current = join(appData, 'ShellCraft')
+  current = join(appData, 'Shelltron')
 })
 afterEach(() => rmSync(appData, { recursive: true, force: true }))
 
@@ -35,8 +35,8 @@ describe('migrateLegacyUserData', () => {
     seedLegacy()
     expect(migrateLegacyUserData(appData, current)).toBe('moved')
     expect(existsSync(legacy)).toBe(false)
-    expect(readFileSync(join(current, 'shellcraft.db'), 'utf8')).toBe('db')
-    expect(readFileSync(join(current, 'shellcraft.db-wal'), 'utf8')).toBe('wal')
+    expect(readFileSync(join(current, 'shelltron.db'), 'utf8')).toBe('db')
+    expect(readFileSync(join(current, 'shelltron.db-wal'), 'utf8')).toBe('wal')
     expect(existsSync(join(current, 'myterminal.db'))).toBe(false)
     for (const f of ['vault.json', 'Local State', 'Local Storage/x.ldb']) {
       expect(existsSync(join(current, f))).toBe(true)
@@ -49,16 +49,32 @@ describe('migrateLegacyUserData', () => {
     writeFileSync(join(current, 'Local State'), 'new')
     expect(migrateLegacyUserData(appData, current)).toBe('copied')
     expect(existsSync(join(legacy, 'myterminal.db'))).toBe(true)
-    expect(readFileSync(join(current, 'shellcraft.db'), 'utf8')).toBe('db')
+    expect(readFileSync(join(current, 'shelltron.db'), 'utf8')).toBe('db')
     expect(readFileSync(join(current, 'Local State'), 'utf8')).toBe('new')
   })
 
-  it('leaves an existing ShellCraft library alone', () => {
+  it('moves a ShellCraft folder, and prefers it over an older MyTerminal one', () => {
+    seedLegacy()
+    const shellcraft = join(appData, 'ShellCraft')
+    mkdirSync(shellcraft)
+    writeFileSync(join(shellcraft, 'shellcraft.db'), 'newer')
+    writeFileSync(join(shellcraft, 'shellcraft.db-wal'), 'newer-wal')
+    writeFileSync(join(shellcraft, 'vault.json'), '{"v":2}')
+    expect(migrateLegacyUserData(appData, current)).toBe('moved')
+    expect(existsSync(shellcraft)).toBe(false)
+    expect(readFileSync(join(current, 'shelltron.db'), 'utf8')).toBe('newer')
+    expect(readFileSync(join(current, 'shelltron.db-wal'), 'utf8')).toBe('newer-wal')
+    expect(readFileSync(join(current, 'vault.json'), 'utf8')).toBe('{"v":2}')
+    expect(existsSync(join(current, 'shellcraft.db'))).toBe(false)
+    expect(existsSync(join(legacy, 'myterminal.db'))).toBe(true)
+  })
+
+  it('leaves an existing Shelltron library alone', () => {
     seedLegacy()
     mkdirSync(current)
-    writeFileSync(join(current, 'shellcraft.db'), 'mine')
+    writeFileSync(join(current, 'shelltron.db'), 'mine')
     expect(migrateLegacyUserData(appData, current)).toBe('none')
-    expect(readFileSync(join(current, 'shellcraft.db'), 'utf8')).toBe('mine')
+    expect(readFileSync(join(current, 'shelltron.db'), 'utf8')).toBe('mine')
   })
 })
 
@@ -81,13 +97,25 @@ describe('migrateLegacySettings', () => {
     const storage = memoryStorage({
       'myterminal.theme': 'light',
       'myterminal.fontSize': '16',
-      'shellcraft.fontSize': '13',
+      'shelltron.fontSize': '13',
       other: 'x'
     })
     migrateLegacySettings(storage)
-    expect(storage.getItem('shellcraft.theme')).toBe('light')
-    expect(storage.getItem('shellcraft.fontSize')).toBe('13')
+    expect(storage.getItem('shelltron.theme')).toBe('light')
+    expect(storage.getItem('shelltron.fontSize')).toBe('13')
     expect(storage.getItem('myterminal.theme')).toBeNull()
     expect(storage.getItem('other')).toBe('x')
+  })
+
+  it('renames shellcraft.* keys, which win over myterminal.* ones', () => {
+    const storage = memoryStorage({
+      'myterminal.theme': 'light',
+      'shellcraft.theme': 'dark',
+      'shellcraft.aiPanel': '{}'
+    })
+    migrateLegacySettings(storage)
+    expect(storage.getItem('shelltron.theme')).toBe('dark')
+    expect(storage.getItem('shelltron.aiPanel')).toBe('{}')
+    expect(storage.length).toBe(2)
   })
 })

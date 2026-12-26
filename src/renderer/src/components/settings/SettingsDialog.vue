@@ -62,8 +62,8 @@ const sections: { id: SettingsSection; label: string; icon: typeof Palette }[] =
 
 const uiThemes: { id: UiTheme; label: string; hint: string; icon: typeof Sun }[] = [
   { id: 'system', label: 'System', hint: 'Follows your OS light/dark setting', icon: Monitor },
-  { id: 'dark', label: 'Dark', hint: 'ShellCraft dark', icon: Moon },
-  { id: 'light', label: 'Light', hint: 'ShellCraft light', icon: Sun },
+  { id: 'dark', label: 'Dark', hint: 'Shelltron dark', icon: Moon },
+  { id: 'light', label: 'Light', hint: 'Shelltron light', icon: Sun },
   {
     id: 'terminal',
     label: 'Match terminal',
@@ -138,7 +138,7 @@ function setCustomColor(key: keyof TerminalColors, value: string): void {
 
 type Segment = [string, keyof TerminalColors | null]
 const prompt: [string, keyof TerminalColors][] = [
-  ['user@shellcraft', 'green'],
+  ['user@shelltron', 'green'],
   [':', 'foreground'],
   ['~/projects', 'blue']
 ]
@@ -334,7 +334,7 @@ function numberFrom(event: Event): number {
               role="radio"
               :aria-checked="a.terminalScheme === 'auto'"
               data-testid="scheme-auto"
-              title="ShellCraft Dark or Light, following the app theme"
+              title="Shelltron Dark or Light, following the app theme"
               @click="pickScheme('auto')"
             >
               <span class="scheme__split">
@@ -662,7 +662,7 @@ function numberFrom(event: Event): number {
             <div class="link-row__text">
               <strong>Updates</strong>
               <span>
-                ShellCraft {{ app.info?.version
+                Shelltron {{ app.info?.version
                 }}<template v-if="updateText"> · {{ updateText }}</template>
               </span>
             </div>

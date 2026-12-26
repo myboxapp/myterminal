@@ -15,13 +15,13 @@ const items = computed(() => library.folderItems(props.folder.id))
 const count = computed(() => items.value.length)
 
 function onDragStart(event: DragEvent): void {
-  event.dataTransfer?.setData('application/x-shellcraft-folder', props.folder.id)
+  event.dataTransfer?.setData('application/x-shelltron-folder', props.folder.id)
 }
 
 function onDrop(event: DragEvent): void {
   dropping.value = false
-  const itemId = event.dataTransfer?.getData('application/x-shellcraft-item')
-  const folderId = event.dataTransfer?.getData('application/x-shellcraft-folder')
+  const itemId = event.dataTransfer?.getData('application/x-shelltron-item')
+  const folderId = event.dataTransfer?.getData('application/x-shelltron-folder')
   if (itemId) void library.moveItem(itemId, props.folder.id)
   else if (folderId && folderId !== props.folder.id) {
     const moved = library.folders.find((f) => f.id === folderId)

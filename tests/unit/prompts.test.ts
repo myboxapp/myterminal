@@ -123,7 +123,7 @@ describe('saved AI prompts', () => {
   it('repairs an imported prompt without settings, and drops settings on other kinds', () => {
     const file = parseLibraryFile(
       JSON.stringify({
-        format: 'shellcraft',
+        format: 'shelltron',
         version: 1,
         exportedAt: '2026-12-12T00:00:00Z',
         folders: [],

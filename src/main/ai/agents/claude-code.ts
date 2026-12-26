@@ -3,7 +3,7 @@ import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { AI_SYSTEM_PROMPT } from '@shared/ai'
 import { capture, runCli, stderrSummary } from './process'
-import { isShellCraftTool, MCP_SERVER_NAME, type Agent, type TurnContext } from './types'
+import { isShelltronTool, MCP_SERVER_NAME, type Agent, type TurnContext } from './types'
 
 export interface ClaudeFeatures {
   version: string | null
@@ -66,7 +66,7 @@ export function claudeArgs(
   if (has('--include-partial-messages')) args.push('--include-partial-messages')
   args.push('--mcp-config', files.mcp)
   if (has('--strict-mcp-config')) args.push('--strict-mcp-config')
-  // No built-in tools: everything happens in ShellCraft terminals.
+  // No built-in tools: everything happens in Shelltron terminals.
   if (has('--tools')) args.push('--tools', '')
   else args.push('--disallowedTools', 'Bash', 'Edit', 'Write', 'NotebookEdit', 'WebFetch')
   args.push('--allowedTools', `mcp__${MCP_SERVER_NAME}`)
@@ -81,12 +81,12 @@ export function claudeArgs(
 /**
  * Claude Code in print mode (`claude -p`), one process per message, continued
  * with `--resume`. Its own tools are switched off: it works only through
- * ShellCraft's terminal tools, so every action shows up in a terminal.
+ * Shelltron's terminal tools, so every action shows up in a terminal.
  */
 export class ClaudeCodeAgent implements Agent {
   async turn(ctx: TurnContext): Promise<void> {
     const features = await claudeFeatures(ctx.executable, ctx.env)
-    const dir = await mkdtemp(join(tmpdir(), 'shellcraft-claude-'))
+    const dir = await mkdtemp(join(tmpdir(), 'shelltron-claude-'))
     try {
       const mcpFile = join(dir, 'mcp.json')
       const promptFile = join(dir, 'instructions.txt')
@@ -176,7 +176,7 @@ export class ClaudeStreamParser {
           if (block.type === 'text' && block.text && !this.streamedText) {
             this.emit({ type: 'text', text: block.text })
           }
-          if (block.type === 'tool_use' && block.name && !isShellCraftTool(block.name)) {
+          if (block.type === 'tool_use' && block.name && !isShelltronTool(block.name)) {
             this.emit({
               type: 'activity',
               id: block.id ?? block.name,
@@ -208,7 +208,7 @@ export function claudeError(detail: string): string {
     return `Claude Code is not signed in. Run "claude auth login" in a terminal (or "claude" and /login), then try again. (${detail.slice(0, 200)})`
   }
   if (/unknown option|unexpected argument/i.test(detail)) {
-    return `This Claude Code version is too old for ShellCraft. Update it ("claude update"), then try again. (${detail.slice(0, 200)})`
+    return `This Claude Code version is too old for Shelltron. Update it ("claude update"), then try again. (${detail.slice(0, 200)})`
   }
   if (/git-bash|bash\.exe/i.test(detail)) {
     return `Claude Code needs Git for Windows (git-bash). Install Git, or set CLAUDE_CODE_GIT_BASH_PATH. (${detail.slice(0, 200)})`

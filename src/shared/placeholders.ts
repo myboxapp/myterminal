@@ -24,7 +24,7 @@ export interface Placeholder {
   choices: string[]
 }
 
-/** Values ShellCraft fills in itself, without asking. */
+/** Values Shelltron fills in itself, without asking. */
 export const BUILTIN_VARIABLES = {
   date: 'Today, as YYYY-MM-DD',
   time: 'The time now, as HH:MM:SS',

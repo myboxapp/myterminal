@@ -5,7 +5,7 @@ import type { ToolDefinition } from '@shared/ai'
 
 /**
  * A minimal MCP server (Streamable HTTP transport, JSON responses only) bound
- * to 127.0.0.1. It serves ShellCraft's terminal tools to AI CLIs.
+ * to 127.0.0.1. It serves Shelltron's terminal tools to AI CLIs.
  *
  * Every request needs a bearer token. Requests that carry an Origin header are
  * refused (a web page can't reach it, even through DNS rebinding), and the Host
@@ -150,8 +150,8 @@ export class McpHttpServer<C extends McpCaller> {
               ? asked
               : MCP_PROTOCOL_VERSIONS[0],
             capabilities: { tools: { listChanged: false } },
-            serverInfo: { name: this.options.serverName ?? 'shellcraft', version: '1.0.0' },
-            instructions: 'Tools for the terminals open in ShellCraft. Call list_terminals first.'
+            serverInfo: { name: this.options.serverName ?? 'shelltron', version: '1.0.0' },
+            instructions: 'Tools for the terminals open in Shelltron. Call list_terminals first.'
           })
         )
       }

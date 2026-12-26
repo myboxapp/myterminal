@@ -251,7 +251,7 @@ describe('Claude Code stream parser', () => {
         message: {
           content: [
             { type: 'text', text: 'Hello' },
-            { type: 'tool_use', id: 't1', name: 'mcp__shellcraft__run_command' },
+            { type: 'tool_use', id: 't1', name: 'mcp__shelltron__run_command' },
             { type: 'tool_use', id: 't2', name: 'WebSearch' }
           ]
         }
@@ -505,17 +505,15 @@ describe('ACP permissions', () => {
     { optionId: 'always', kind: 'allow_always' },
     { optionId: 'no', kind: 'reject_once' }
   ]
-  it('allows ShellCraft tools once (ShellCraft asks the user itself)', () => {
-    expect(choosePermission({ toolCall: { title: 'shellcraft: run_command' }, options })).toBe(
-      'yes'
-    )
+  it('allows Shelltron tools once (Shelltron asks the user itself)', () => {
+    expect(choosePermission({ toolCall: { title: 'shelltron: run_command' }, options })).toBe('yes')
   })
-  it('recognises how Antigravity and Gemini name ShellCraft tools', () => {
+  it('recognises how Antigravity and Gemini name Shelltron tools', () => {
     expect(choosePermission({ toolCall: { title: 'MCP Tool list_terminals' }, options })).toBe(
       'yes'
     )
     expect(
-      choosePermission({ toolCall: { title: 'run_command (shellcraft MCP Server)' }, options })
+      choosePermission({ toolCall: { title: 'run_command (shelltron MCP Server)' }, options })
     ).toBe('yes')
     expect(
       choosePermission({

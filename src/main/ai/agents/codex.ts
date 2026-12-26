@@ -4,12 +4,12 @@ import type { Agent, TurnContext } from './types'
 
 /**
  * Codex through `codex app-server` (JSON-RPC over stdio), the same interface the
- * Codex IDE extensions use. ShellCraft's terminal tools are given to Codex as
+ * Codex IDE extensions use. Shelltron's terminal tools are given to Codex as
  * dynamic tools, so no MCP setup or MCP approval prompts are involved, and the
  * process stays up for the whole chat. Codex's own shell is turned off.
  */
 
-const CLIENT_INFO = { name: 'shellcraft', title: 'ShellCraft', version: '1.0.0' }
+const CLIENT_INFO = { name: 'shelltron', title: 'Shelltron', version: '1.0.0' }
 
 /** Starts an app-server and completes the handshake. */
 export async function startCodex(
@@ -153,7 +153,7 @@ export class CodexAgent implements Agent {
   private async thread(rpc: JsonRpcProcess, ctx: TurnContext): Promise<string> {
     if (this.threadId) return this.threadId
     const config: Record<string, unknown> = {
-      // Commands go through ShellCraft terminals, where the user sees and approves them.
+      // Commands go through Shelltron terminals, where the user sees and approves them.
       'features.shell_tool': false
     }
     if (ctx.effort) config['model_reasoning_effort'] = ctx.effort
@@ -182,7 +182,7 @@ export class CodexAgent implements Agent {
     }
     const result: { thread: { id: string } } = await rpc.request(
       'thread/start',
-      { ...common, serviceName: 'shellcraft', dynamicTools: DYNAMIC_TOOLS },
+      { ...common, serviceName: 'shelltron', dynamicTools: DYNAMIC_TOOLS },
       60_000
     )
     this.threadId = result.thread.id
@@ -255,7 +255,7 @@ export class CodexAgent implements Agent {
       return { success: !result.isError, contentItems: [{ type: 'inputText', text: result.text }] }
     }
     // Codex's own commands, file edits and extra permissions are refused:
-    // in ShellCraft it acts only through the terminal tools.
+    // in Shelltron it acts only through the terminal tools.
     if (method === 'item/permissions/requestApproval') return { permissions: {}, scope: 'turn' }
     if (method.endsWith('requestApproval')) return { decision: 'decline' }
     if (method === 'execCommandApproval' || method === 'applyPatchApproval') {
@@ -264,7 +264,7 @@ export class CodexAgent implements Agent {
     if (method === 'mcpServer/elicitation/request') {
       return { action: 'decline', content: null, _meta: null }
     }
-    throw new RpcError(`ShellCraft does not handle ${method}`, -32601)
+    throw new RpcError(`Shelltron does not handle ${method}`, -32601)
   }
 
   private notification(method: string, params: unknown): void {

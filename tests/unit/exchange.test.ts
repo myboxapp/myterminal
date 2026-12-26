@@ -50,7 +50,7 @@ describe('export', () => {
   it('exports the whole library with labels and tags by name', () => {
     seed(source)
     const file = source.exportLibrary()
-    expect(file).toMatchObject({ format: 'shellcraft', version: 1, app: 'ShellCraft' })
+    expect(file).toMatchObject({ format: 'shelltron', version: 1, app: 'Shelltron' })
     expect(file.folders.map((f) => f.name).sort()).toEqual(['Ops', 'Web'])
     expect(file.items).toHaveLength(3)
     expect(file.items.find((i) => i.title === 'Restart nginx')).toMatchObject({
@@ -173,12 +173,12 @@ describe('import', () => {
 describe('parseLibraryFile', () => {
   it('rejects other files with a readable message', () => {
     expect(() => parseLibraryFile('not json')).toThrow(/not valid JSON/)
-    expect(() => parseLibraryFile('{"hello":1}')).toThrow(/not a ShellCraft library/)
-    expect(() => parseLibraryFile('{"format":"shellcraft","version":9}')).toThrow(/version 9/)
+    expect(() => parseLibraryFile('{"hello":1}')).toThrow(/not a Shelltron library/)
+    expect(() => parseLibraryFile('{"format":"shelltron","version":9}')).toThrow(/version 9/)
     expect(() =>
       parseLibraryFile(
         JSON.stringify({
-          format: 'shellcraft',
+          format: 'shelltron',
           version: 1,
           exportedAt: '',
           folders: [],
@@ -188,6 +188,13 @@ describe('parseLibraryFile', () => {
         })
       )
     ).toThrow(/damaged/)
+  })
+
+  it('still reads .shellcraft exports made before the rename', () => {
+    const old = { ...source.exportLibrary(), format: 'shellcraft', app: 'ShellCraft' }
+    const file = parseLibraryFile(JSON.stringify(old))
+    expect(file.format).toBe('shellcraft')
+    expect(file.items).toHaveLength(old.items.length)
   })
 
   it('still reads .mytermlib exports made before the rename', () => {
@@ -277,7 +284,7 @@ describe('libraryToMarkdown', () => {
     seed(source)
     source.saveItem({ kind: 'snippet', folderId: null, title: 'Fence `test`', body: 'echo ```' })
     const md = libraryToMarkdown(source.exportLibrary())
-    expect(md).toMatch(/^# ShellCraft library\n/)
+    expect(md).toMatch(/^# Shelltron library\n/)
     expect(md).toContain('## Ops')
     expect(md).toContain('### Web')
     expect(md).toContain('#### Restart nginx')

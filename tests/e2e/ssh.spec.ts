@@ -11,12 +11,12 @@ import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import ssh2, { type Connection, type ServerConfig } from 'ssh2'
-import type { ShellCraftApi } from '../../src/preload/index'
+import type { ShelltronApi } from '../../src/preload/index'
 import { generateEd25519 } from '../helpers/ssh-keys'
 
 type AppWindow = Window & {
-  api: ShellCraftApi
-  __shellcraft: { activeBufferText: () => string; tabCount: () => number }
+  api: ShelltronApi
+  __shelltron: { activeBufferText: () => string; tabCount: () => number }
 }
 
 const { Server } = ssh2
@@ -77,7 +77,7 @@ function startServer(): Promise<number> {
 
 test.beforeEach(async () => {
   port = await startServer()
-  userData = mkdtempSync(join(tmpdir(), 'shellcraft-e2e-'))
+  userData = mkdtempSync(join(tmpdir(), 'shelltron-e2e-'))
   // The app reads ~/.ssh/config from here.
   mkdirSync(join(userData, '.ssh'))
   writeFileSync(
@@ -88,8 +88,8 @@ test.beforeEach(async () => {
     args: ['.', ...(process.platform === 'linux' && process.env.CI ? ['--no-sandbox'] : [])],
     env: {
       ...process.env,
-      SHELLCRAFT_TEST: '1',
-      SHELLCRAFT_USER_DATA: userData,
+      SHELLTRON_TEST: '1',
+      SHELLTRON_USER_DATA: userData,
       HOME: userData,
       USERPROFILE: userData,
       SSH_AUTH_SOCK: ''
@@ -97,7 +97,7 @@ test.beforeEach(async () => {
   })
   page = await app.firstWindow()
   await expect(page.locator('.xterm')).toHaveCount(1)
-  await page.waitForFunction(() => '__shellcraft' in window)
+  await page.waitForFunction(() => '__shelltron' in window)
 })
 
 test.afterEach(async () => {
@@ -107,7 +107,7 @@ test.afterEach(async () => {
 })
 
 const buffer = (): Promise<string> =>
-  page.evaluate(() => (window as unknown as AppWindow).__shellcraft.activeBufferText())
+  page.evaluate(() => (window as unknown as AppWindow).__shelltron.activeBufferText())
 
 async function typeLine(text: string): Promise<void> {
   await page.keyboard.type(text)

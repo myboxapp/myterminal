@@ -1,6 +1,6 @@
 /* global process, fetch */
 // A stand-in for the Claude Code CLI in end-to-end tests. It speaks just enough
-// of `claude -p --output-format stream-json`, and uses ShellCraft's MCP server
+// of `claude -p --output-format stream-json`, and uses Shelltron's MCP server
 // the way the real CLI would: list terminals, then run a command in the first one.
 import { readFileSync } from 'node:fs'
 
@@ -31,7 +31,7 @@ if (args[0] === 'auth') {
   process.exit(0)
 }
 const config = JSON.parse(readFileSync(args[args.indexOf('--mcp-config') + 1], 'utf8'))
-const { url, headers } = config.mcpServers.shellcraft
+const { url, headers } = config.mcpServers.shelltron
 const prompt = readFileSync(0, 'utf8')
 const resume = args.includes('--resume') ? args[args.indexOf('--resume') + 1] : null
 

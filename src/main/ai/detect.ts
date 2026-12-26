@@ -71,7 +71,7 @@ export async function cliEnv(extra: Record<string, string> = {}): Promise<NodeJS
   const env: NodeJS.ProcessEnv = {}
   for (const [key, value] of Object.entries(process.env)) {
     if (value === undefined) continue
-    if (key.startsWith('ELECTRON_') || key === 'NODE_OPTIONS' || key.startsWith('SHELLCRAFT_')) {
+    if (key.startsWith('ELECTRON_') || key === 'NODE_OPTIONS' || key.startsWith('SHELLTRON_')) {
       continue
     }
     env[key] = value

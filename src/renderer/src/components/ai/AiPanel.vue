@@ -463,7 +463,7 @@ onMounted(() => {
             </button>
             <button
               class="mt-btn"
-              :title="entry.external ? 'Until ShellCraft restarts' : 'For the rest of this chat'"
+              :title="entry.external ? 'Until Shelltron restarts' : 'For the rest of this chat'"
               data-testid="ai-approve-all"
               @click="ai.decide(entry.requestId, true, true)"
             >
