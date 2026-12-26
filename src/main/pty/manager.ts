@@ -24,6 +24,8 @@ interface Session {
   sink: PtySink
   buffer: string
   flushTimer: ReturnType<typeof setTimeout> | null
+  /** The page that opened it is gone: send nothing more. */
+  orphaned: boolean
 }
 
 /** Flush output after this many ms, or sooner once the buffer reaches FLUSH_BYTES. */
@@ -79,12 +81,14 @@ export class PtyManager {
       pty,
       sink: options.sink,
       buffer: '',
-      flushTimer: null
+      flushTimer: null,
+      orphaned: false
     }
     this.sessions.set(session.id, session)
 
     pty.onData((data) => this.push(session, data))
     pty.onExit(({ exitCode, signal }) => {
+      if (session.orphaned) return
       this.flush(session)
       this.sessions.delete(session.id)
       if (!session.sink.isDestroyed()) session.sink.exit(session.id, exitCode, signal)
@@ -93,6 +97,7 @@ export class PtyManager {
   }
 
   private push(session: Session, data: string): void {
+    if (session.orphaned) return
     session.buffer += data
     if (session.buffer.length >= FLUSH_BYTES) {
       this.flush(session)
@@ -142,10 +147,16 @@ export class PtyManager {
     return true
   }
 
-  /** Kills every session belonging to a window (called when it closes). */
+  /**
+   * Kills every session belonging to a window (called when it closes or reloads).
+   * Their exits are not reported: on a reload the outgoing page would see its last
+   * shell end, close its last tab and with it the window.
+   */
   killOwner(ownerId: number): void {
     for (const session of [...this.sessions.values()]) {
-      if (session.sink.ownerId === ownerId) this.terminate(session)
+      if (session.sink.ownerId !== ownerId) continue
+      session.orphaned = true
+      this.terminate(session)
     }
   }
 

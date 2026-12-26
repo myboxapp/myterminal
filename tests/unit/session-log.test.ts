@@ -76,7 +76,7 @@ describe('SessionLogger', () => {
 
   beforeEach(() => {
     vi.useFakeTimers()
-    dir = mkdtempSync(join(tmpdir(), 'shellcraft-log-'))
+    dir = mkdtempSync(join(tmpdir(), 'shelltron-log-'))
     changes.length = 0
   })
   afterEach(() => {
@@ -102,7 +102,7 @@ describe('SessionLogger', () => {
     log.write('other', 'ignored')
     expect(log.stop('s1', 'process exited with code 0')).toBe(path)
     const text = readFileSync(path, 'utf8').split('\n')
-    expect(text[0]).toContain('ShellCraft log: bash')
+    expect(text[0]).toContain('Shelltron log: bash')
     expect(text.slice(1, 4)).toEqual(['$ echo hi', 'hi', '$ '])
     expect(text[4]).toContain('process exited with code 0')
     expect(changes).toEqual([

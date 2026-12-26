@@ -106,4 +106,14 @@ describe('PtyManager', () => {
     expect(fake.killed).toBe(true)
     expect(manager.size).toBe(0)
   })
+
+  it('reports nothing from sessions killed because their page went away', () => {
+    const { fake, sink, manager } = setup(7)
+    manager.killOwner(7)
+    fake.emit('late')
+    fake.exit(0)
+    vi.advanceTimersByTime(FLUSH_MS)
+    expect(sink.chunks).toEqual([])
+    expect(sink.exits).toEqual([])
+  })
 })
