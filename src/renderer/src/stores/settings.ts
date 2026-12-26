@@ -19,7 +19,7 @@ import {
 import { toXtermTheme } from '../terminal/themes'
 import { useWorkspaceStore } from './workspaces'
 
-export type SettingsSection = 'appearance' | 'terminal' | 'more'
+export type SettingsSection = 'appearance' | 'terminal' | 'logs' | 'more'
 
 /**
  * Appearance settings: saved in localStorage (shared by every window, which

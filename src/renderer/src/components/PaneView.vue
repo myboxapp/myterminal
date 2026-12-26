@@ -3,11 +3,13 @@ import { ChevronDown, Columns2, Plus, Rows2, X } from '@lucide/vue'
 import { computed, ref } from 'vue'
 import type { PaneNode } from '@shared/layout'
 import { useWorkspaceStore } from '../stores/workspaces'
+import { useLoggingStore } from '../stores/logging'
 import TerminalView from './TerminalView.vue'
 import FindBar from './FindBar.vue'
 
 const props = defineProps<{ pane: PaneNode; workspaceVisible: boolean; multiPane: boolean }>()
 const store = useWorkspaceStore()
+const logging = useLoggingStore()
 
 const focused = computed(() => store.activeWorkspace?.focusedPaneId === props.pane.id)
 const activeTab = computed(() => props.pane.tabs.find((t) => t.id === props.pane.activeTabId))
@@ -88,6 +90,13 @@ function statusOf(status: string, exitCode: number | null): string {
             >SSH</span
           >
           <span class="tab__title">{{ tab.title }}</span>
+          <span
+            v-if="logging.isLogging(tab.sessionId)"
+            class="tab__rec"
+            :title="`Logging to ${logging.active[tab.sessionId]}`"
+            data-testid="tab-logging"
+            >REC</span
+          >
           <span v-if="tab.unread > 0" class="tab__unread" aria-label="Unread output" />
           <button
             class="tab__close"
@@ -245,6 +254,16 @@ function statusOf(status: string, exitCode: number | null): string {
 }
 .tab__dot[data-status='error'] {
   background: var(--danger);
+}
+.tab__rec {
+  flex: none;
+  padding: 0 3px;
+  border-radius: 3px;
+  background: var(--danger);
+  color: #fff;
+  font-size: 8px;
+  font-weight: 700;
+  line-height: 13px;
 }
 .tab__unread {
   flex: none;

@@ -2,6 +2,7 @@ import { join } from 'node:path'
 import { BrowserWindow, app } from 'electron'
 import { ptyManager } from './pty'
 import { sshManager } from './ssh/service'
+import { sessionLogs } from './logging/service'
 import { hardenWebContents } from './security'
 import iconIco from '../../build/icon.ico?asset'
 import iconPng from '../../build/icon.png?asset'
@@ -45,12 +46,14 @@ export function createMainWindow(): BrowserWindow {
     if (details.isMainFrame && !details.isSameDocument) {
       ptyManager.killOwner(contentsId)
       sshManager.killOwner(contentsId)
+      sessionLogs.stopOwner(contentsId)
     }
   })
   win.on('closed', () => {
     windows.delete(win)
     ptyManager.killOwner(contentsId)
     sshManager.killOwner(contentsId)
+    sessionLogs.stopOwner(contentsId)
   })
   win.once('ready-to-show', () => win.show())
 

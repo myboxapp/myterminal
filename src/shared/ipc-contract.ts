@@ -34,6 +34,7 @@ import {
   APPROVAL_MODES,
   toolRequestSchema
 } from './ai'
+import { logSettingsSchema, logStateSchema } from './logging'
 import { EXPORT_FORMATS, IMPORT_MODES, importSummarySchema } from './exchange'
 import {
   serverInputSchema,
@@ -422,6 +423,26 @@ export const ipcContract = {
       isError: z.boolean()
     }),
     response: z.object({ accepted: z.boolean() })
+  },
+  /** Session logging: settings plus the logs running in the asking window. */
+  'log:state': { request: z.undefined(), response: logStateSchema },
+  'log:updateSettings': { request: logSettingsSchema.partial(), response: logStateSchema },
+  'log:chooseDirectory': {
+    request: z.undefined(),
+    response: z.object({ directory: z.string().nullable() })
+  },
+  'log:start': {
+    request: z.object({ sessionId, title: z.string().max(200) }),
+    response: z.object({ path: z.string() })
+  },
+  'log:stop': {
+    request: z.object({ sessionId }),
+    response: z.object({ path: z.string().nullable() })
+  },
+  /** Shows a running log in the file manager, or opens the logs folder. */
+  'log:reveal': {
+    request: z.object({ sessionId: sessionId.optional() }),
+    response: z.object({ opened: z.boolean() })
   }
 } as const satisfies Record<IpcChannelName, { request: z.ZodType; response: z.ZodType }>
 
@@ -448,7 +469,9 @@ export const ipcEventContract = {
   'ai:event': z.object({ chatId: sessionId, event: aiChatEventSchema }),
   /** A model wants to use a terminal tool; the renderer runs it (after approval) and answers. */
   'ai:toolRequest': toolRequestSchema,
-  'ai:changed': aiStatusSchema
+  'ai:changed': aiStatusSchema,
+  /** A terminal's log started (path) or stopped (null). */
+  'log:changed': z.object({ sessionId, path: z.string().nullable() })
 } as const satisfies Record<IpcEventChannelName, z.ZodType>
 
 export type IpcContract = typeof ipcContract

@@ -17,6 +17,7 @@ import { changed, libraryDb, libraryRepository } from '../library/service'
 import type { SealedSecret } from '../library/repository'
 import { isTrustedSender } from '../security'
 import { vault } from '../vault/service'
+import { autoStartLog, sessionLogs } from '../logging/service'
 import { parseSshConfig, type ConfigHost } from './config'
 import { KnownHosts, matchesOpenSshKnownHosts, readOpenSshKnownHosts } from './known-hosts'
 import { SshManager } from './manager'
@@ -166,10 +167,17 @@ export function registerSshHandlers(): void {
         sink: {
           ownerId: contents.id,
           isDestroyed: () => contents.isDestroyed(),
-          data: (id, data) => emit(contents, 'pty:data', { sessionId: id, data }),
-          exit: (id, exitCode) => emit(contents, 'pty:exit', { sessionId: id, exitCode })
+          data: (id, data) => {
+            sessionLogs.write(id, data)
+            emit(contents, 'pty:data', { sessionId: id, data })
+          },
+          exit: (id, exitCode) => {
+            sessionLogs.stop(id, `connection closed (code ${exitCode})`)
+            emit(contents, 'pty:exit', { sessionId: id, exitCode })
+          }
         }
       })
+      autoStartLog(sessionId, contents.id, title)
       return { sessionId, title }
     },
     isTrustedSender

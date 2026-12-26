@@ -55,6 +55,10 @@ export class SshManager {
     return this.sessions.has(sessionId)
   }
 
+  owns(sessionId: string, ownerId: number): boolean {
+    return this.owned(sessionId, ownerId) !== null
+  }
+
   private owned(sessionId: string, ownerId: number): SshSession | null {
     const session = this.sessions.get(sessionId)
     return session && session.sink.ownerId === ownerId ? session : null

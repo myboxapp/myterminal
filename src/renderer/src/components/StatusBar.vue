@@ -1,5 +1,16 @@
 <script setup lang="ts">
-import { Bot, Download, Lock, LockOpen, Moon, RefreshCw, Settings, Sun } from '@lucide/vue'
+import {
+  Bot,
+  Circle,
+  Download,
+  FolderOpen,
+  Lock,
+  LockOpen,
+  Moon,
+  RefreshCw,
+  Settings,
+  Sun
+} from '@lucide/vue'
 import { computed } from 'vue'
 import { useAppStore } from '../stores/app'
 import { useWorkspaceStore } from '../stores/workspaces'
@@ -8,6 +19,7 @@ import { useSecurityStore } from '../stores/security'
 import { useUpdateStore } from '../stores/updates'
 import { useAiStore } from '../stores/ai'
 import { useSettingsStore } from '../stores/settings'
+import { useLoggingStore } from '../stores/logging'
 import { updateLabel } from '@shared/updates'
 
 const app = useAppStore()
@@ -17,6 +29,12 @@ const security = useSecurityStore()
 const updates = useUpdateStore()
 const ai = useAiStore()
 const settings = useSettingsStore()
+const logging = useLoggingStore()
+
+const activeSession = computed(() => store.activeTab?.sessionId)
+const logPath = computed(() =>
+  activeSession.value ? (logging.active[activeSession.value] ?? null) : null
+)
 
 /** Progress is always shown; "up to date" and errors only after a manual check. */
 const updateText = computed(() => {
@@ -60,6 +78,34 @@ const left = computed(() => {
   <footer class="status" data-testid="status-bar">
     <span data-testid="status-left">{{ left }}</span>
     <span class="status__right">
+      <span v-if="logging.message" class="status__msg" role="status" data-testid="log-message">{{
+        logging.message
+      }}</span>
+      <span v-if="store.activeTab" class="status__group">
+        <button
+          class="status__btn"
+          :class="{ 'status__btn--rec': logPath }"
+          :title="
+            logPath
+              ? `Logging to ${logPath}. Click to stop (Ctrl+Shift+G).`
+              : 'Log this terminal to a file (Ctrl+Shift+G). Folder and format in Settings.'
+          "
+          data-testid="log-toggle"
+          @click="logging.toggle()"
+        >
+          <Circle :size="9" :fill="logPath ? 'currentColor' : 'none'" />
+          {{ logPath ? 'Logging' : 'Log' }}
+        </button>
+        <button
+          v-if="logPath"
+          class="status__btn"
+          title="Show the log file"
+          data-testid="log-reveal"
+          @click="logging.reveal(activeSession)"
+        >
+          <FolderOpen :size="12" />
+        </button>
+      </span>
       <button
         class="status__btn"
         :class="{ 'status__btn--on': ai.panelOpen, 'status__btn--warn': ai.pendingApprovals > 0 }"
@@ -192,6 +238,19 @@ const left = computed(() => {
 .status__btn--warn,
 .status__warn {
   color: var(--warn);
+}
+.status__btn--rec {
+  color: var(--danger);
+}
+.status__group {
+  display: flex;
+  align-items: center;
+}
+.status__msg {
+  max-width: 420px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--text);
 }
 .status__btn:disabled {
   cursor: default;
