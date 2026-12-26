@@ -19,6 +19,7 @@ import { LibraryRepository } from '../../src/main/library/repository'
 import {
   describeForward,
   forwardToSshFlag,
+  forwardUrl,
   formatBytes,
   formatMode,
   parseForward,
@@ -399,5 +400,18 @@ describe('remote helpers', () => {
     const spec = parseForward('5433:db:5432', 'local')!
     expect(forwardToSshFlag(spec)).toBe('-L 127.0.0.1:5433:db:5432')
     expect(describeForward(spec, 6000)).toBe('127.0.0.1:6000 → db:5432')
+  })
+
+  it('gives the local address of a forward as a URL', () => {
+    const url = (text: string, port?: number) => forwardUrl(parseForward(text, 'local')!, port)
+    // The listening side, not the target, which only the server can reach.
+    expect(url('5433:db:5432')).toBe('http://127.0.0.1:5433/')
+    expect(url('0:db:5432')).toBeNull()
+    expect(url('0:db:5432', 6000)).toBe('http://127.0.0.1:6000/')
+    expect(url('0.0.0.0:8080:web:80')).toBe('http://127.0.0.1:8080/')
+    expect(url('[::]:8080:web:80')).toBe('http://[::1]:8080/')
+    expect(url('[::1]:8080:web:80')).toBe('http://[::1]:8080/')
+    expect(url('-R 8080:localhost:3000')).toBeNull()
+    expect(url('-D 1080')).toBeNull()
   })
 })

@@ -13,6 +13,7 @@ import {
 } from '@shared/remote'
 import { useLibraryStore } from '../../stores/library'
 import { useRemoteStore } from '../../stores/remote'
+import ForwardAddress from './ForwardAddress.vue'
 
 const props = defineProps<{ sessionId: string; serverId: string | null }>()
 const remote = useRemoteStore()
@@ -203,13 +204,14 @@ watch(
         </span>
         <span class="main">
           <span class="name">
-            {{ forward.name || describeForward(forward.spec) }}
+            <template v-if="forward.name">{{ forward.name }}</template>
+            <ForwardAddress v-else :spec="forward.spec" :status="statuses.get(forward.id)" />
             <span v-if="forward.autoStart" class="auto" title="Starts when this server connects"
               >auto</span
             >
           </span>
           <span v-if="forward.name" class="spec mt-mono">
-            {{ describeForward(forward.spec, statuses.get(forward.id)?.boundPort) }}
+            <ForwardAddress :spec="forward.spec" :status="statuses.get(forward.id)" />
           </span>
           <span class="status" data-testid="tunnel-status">
             <span class="dot" />{{ statusText(statuses.get(forward.id)) }}
@@ -246,10 +248,13 @@ watch(
         <span class="badge" :data-type="t.spec.type">{{ TYPE_LABEL[t.spec.type] }}</span>
         <span class="main">
           <span class="name"
-            >{{ t.name || describeForward(t.spec, t.boundPort) }}
+            ><template v-if="t.name">{{ t.name }}</template>
+            <ForwardAddress v-else :spec="t.spec" :status="t" />
             <span class="auto">temporary</span></span
           >
-          <span v-if="t.name" class="spec mt-mono">{{ describeForward(t.spec, t.boundPort) }}</span>
+          <span v-if="t.name" class="spec mt-mono"
+            ><ForwardAddress :spec="t.spec" :status="t"
+          /></span>
           <span class="status" data-testid="tunnel-status"
             ><span class="dot" />{{ statusText(t) }}</span
           >

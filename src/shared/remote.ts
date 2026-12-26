@@ -181,6 +181,27 @@ export function isPublicBind(host: string): boolean {
   return !['127.0.0.1', 'localhost', '::1'].includes(host.toLowerCase())
 }
 
+/**
+ * The http:// address that reaches a local forward from this computer. Null for
+ * other types, which have nothing here to open, and while the port is unknown.
+ */
+export function forwardUrl(spec: ForwardSpec, boundPort?: number | null): string | null {
+  const port = boundPort ?? spec.bindPort
+  if (spec.type !== 'local' || port === 0) return null
+  // "All interfaces" is an address to listen on, not one to visit.
+  const host =
+    spec.bindHost === '0.0.0.0' || spec.bindHost === '*'
+      ? '127.0.0.1'
+      : spec.bindHost === '::'
+        ? '::1'
+        : spec.bindHost
+  try {
+    return new URL(`http://${bracket(host)}:${port}/`).href
+  } catch {
+    return null
+  }
+}
+
 /** The matching OpenSSH option, for people who think in `ssh -L`. */
 export function forwardToSshFlag(spec: ForwardSpec): string {
   const bind = `${bracket(spec.bindHost)}:${spec.bindPort}`

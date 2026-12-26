@@ -263,6 +263,13 @@ export const useRemoteStore = defineStore('remote', () => {
     unwrap(await window.api.tunnels.start({ sessionId, forwardId }))
   }
 
+  /** Opens a running forward's local address in the default browser. */
+  async function openForward(url: string): Promise<void> {
+    error.value = null
+    const result = unwrap(await window.api.links.open(url))
+    if (result && !result.opened) error.value = `Could not open ${url}.`
+  }
+
   async function startTemporary(sessionId: string, spec: ForwardSpec, name = ''): Promise<void> {
     error.value = null
     unwrap(
@@ -308,6 +315,7 @@ export const useRemoteStore = defineStore('remote', () => {
     saveForward,
     deleteForward,
     startForward,
+    openForward,
     startTemporary,
     stopTunnel
   }
