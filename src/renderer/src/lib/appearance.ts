@@ -408,7 +408,7 @@ export function uiVarsFromScheme(c: TerminalColors): Record<string, string> {
     '--bg': c.background,
     '--bg-app': `color-mix(in srgb, ${c.background} ${light ? 90 : 82}%, ${shade})`,
     '--bg-sidebar': `color-mix(in srgb, ${c.background} ${light ? 95 : 90}%, ${shade})`,
-    '--border': `color-mix(in srgb, ${c.foreground} 16%, ${c.background})`,
+    '--border': `color-mix(in srgb, ${c.foreground} 27%, ${c.background})`,
     '--hover': `color-mix(in srgb, ${c.foreground} 8%, transparent)`,
     '--text': c.foreground,
     '--text-muted': `color-mix(in srgb, ${c.foreground} 62%, ${c.background})`,
