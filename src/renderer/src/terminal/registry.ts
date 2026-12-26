@@ -8,13 +8,6 @@ import '@xterm/xterm/css/xterm.css'
 
 import { DEFAULT_FONT_STACK, FONT_SIZE, LINE_HEIGHT, type TerminalOptions } from '../lib/appearance'
 
-/**
- * Smallest gap beside the text. It matches the strip the fit addon keeps free
- * for the scrollbar on the right, so both sides can be equal.
- */
-const SIDE_GAP = 14
-const VERTICAL_GAP = 6
-
 export interface TerminalHandle {
   sessionId: string
   term: Terminal
@@ -146,7 +139,6 @@ export class TerminalRegistry {
     if (!handle.opened) {
       handle.term.open(handle.element)
       handle.opened = true
-      if (handle.term.element) handle.term.element.style.padding = `${VERTICAL_GAP}px 0`
       this.enableWebgl(handle)
       // The renderer can apply a new grid size later than fit() (e.g. while hidden).
       const screen = handle.term.element?.querySelector('.xterm-screen')
@@ -180,8 +172,8 @@ export class TerminalRegistry {
     const { clientWidth, clientHeight } = handle.element
     if (clientWidth === 0 || clientHeight === 0) return // hidden
     try {
-      // Measure from the minimum gap; the previous one may include leftover space.
-      if (handle.term.element) handle.term.element.style.paddingLeft = `${SIDE_GAP}px`
+      // Measure from the stylesheet's minimum gap; the previous one may include leftover space.
+      if (handle.term.element) handle.term.element.style.paddingLeft = ''
       handle.fit.fit()
     } catch {
       // Measuring can fail during teardown.
@@ -195,7 +187,10 @@ export class TerminalRegistry {
     const screen = root?.querySelector<HTMLElement>('.xterm-screen')
     if (!root || !screen || handle.element.clientWidth === 0) return
     const spare = handle.element.clientWidth - screen.offsetWidth
-    root.style.paddingLeft = `${Math.max(SIDE_GAP, Math.floor(spare / 2))}px`
+    // With no real room to share, the stylesheet's minimum gap applies.
+    root.style.paddingLeft = ''
+    const minimum = parseFloat(getComputedStyle(root).paddingLeft)
+    if (spare / 2 > minimum) root.style.paddingLeft = `${Math.floor(spare / 2)}px`
   }
 
   write(sessionId: string, data: string): void {
